@@ -58,10 +58,11 @@ public:
     static void onDevMounted(uint8_t devAddr);
     static void onDevUnmounted(uint8_t devAddr);
 
+    // Puntero estático accesible por los callbacks globales de TinyUSB
+    static USBHostKeyboard* _instance;
+
 private:
     KeyboardReport _report     = {};
     bool           _connected  = false;
     bool           _newReport  = false;
-
-    static USBHostKeyboard* _instance;
 };

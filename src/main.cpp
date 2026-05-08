@@ -31,7 +31,7 @@
 
 #include <Arduino.h>
 #include <Adafruit_TinyUSB.h>
-#include <pio_usb.h>              // Pico-PIO-USB (incluido en arduino-pico)
+#include <pio_usb.h>              // Ahora se descargará correctamente desde GitHub
 
 #include "config.h"
 #include "ps2_touchpad.h"
@@ -48,26 +48,28 @@ static KeyboardReport lastKbReport  = {};
 static bool           kbNeedsFlush  = false;
 static uint32_t       lastMouseSend = 0;
 
+
+
+// USB Host object
+Adafruit_USBH_Host USBHost;
 // ──────────────────────────────────────────────────────────────────────────
 //  CORE 1 – USB Host task
-//  El stack tuh_task() es bloqueante mientras espera eventos;
-//  corre en core1 para no interferir con PS/2 en core0.
 // ──────────────────────────────────────────────────────────────────────────
 void setup1() {
-    // Configurar PIO-USB en los pines definidos
-    pio_usb_configuration_t pioCfg = PIO_USB_DEFAULT_CONFIG;
-    pioCfg.pin_dp = USB_HOST_DP_PIN;  // D+ (D- = D+ + 1 automáticamente)
+    // Configurar PIO-USB
+    pio_usb_configuration_t pio_cfg = PIO_USB_DEFAULT_CONFIG;
+    pio_cfg.pin_dp = USB_HOST_DP_PIN;
 
-    // Inicializar TinyUSB Host con PIO-USB
-    TinyUSBHost.configure_pio_usb(1, &pioCfg);
-    TinyUSBHost.begin(1);             // bus 1 = PIO-USB
+    // En arduino-pico con Adafruit TinyUSB, el objeto host suele ser USBHost
+    // o podemos usar la instancia de Adafruit_USBH_Host directamente.
+    USBHost.configure_pio_usb(1, &pio_cfg);
+    USBHost.begin(1);
 
     usbKb.begin();
 }
 
 void loop1() {
-    // Procesar eventos del USB host continuamente
-    TinyUSBHost.task();
+    USBHost.task();
 }
 
 // ──────────────────────────────────────────────────────────────────────────

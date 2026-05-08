@@ -83,7 +83,7 @@ const uint8_t HIDComposite::_descMouse[] = {
             HID_USAGE_PAGE(HID_USAGE_PAGE_DESKTOP),
             HID_USAGE(HID_USAGE_DESKTOP_X),
             HID_USAGE(HID_USAGE_DESKTOP_Y),
-            HID_LOGICAL_MIN(-127),
+            HID_LOGICAL_MIN_N(-127, 2),
             HID_LOGICAL_MAX(127),
             HID_REPORT_COUNT(2),
             HID_REPORT_SIZE(8),

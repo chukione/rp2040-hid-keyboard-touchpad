@@ -77,7 +77,7 @@ private:
     uint8_t _pktIdx    = 0;
 
     // ISR de flanco de bajada del reloj PS/2
-    static void IRAM_ATTR _clkISR();
+    static void _clkISR();
 
     // ── Bajo nivel ──────────────────────────────────────────────────────
     void     _setDataOutput();
