@@ -1,55 +1,49 @@
 /**
  * hid_composite.h – Descriptor y envío del dispositivo USB Composite HID
  *
- * Expone ante la SBC un dispositivo con DOS interfaces HID:
+ * Expone ante el host (Samsung DeX / Orange Pi vía hub USB) dos interfaces HID:
  *   Interface 0 → Teclado (HID Keyboard, boot protocol)
- *   Interface 1 → Mouse   (HID Mouse, 3 botones + XY)
- *
- * Se usa Adafruit TinyUSB como capa de abstracción del stack USB Device.
+ *   Interface 1 → Mouse   (HID Mouse, 3 botones + ejes XY relativos)
  */
 
 #pragma once
 #include <Arduino.h>
 #include <Adafruit_TinyUSB.h>
+#include "config.h"
 #include "usb_host_kb.h"
-#include "ps2_touchpad.h"
 
 class HIDComposite {
 public:
     HIDComposite() = default;
 
-    /** Inicializa TinyUSB Device con el descriptor compuesto. */
+    /** Inicializa TinyUSB Device con el descriptor compuesto y re-enumera si ya estaba montado. */
     void begin();
 
     /**
-     * Envía el reporte de teclado al host (SBC).
+     * Intenta enviar el reporte de teclado al host.
      * @param report Reporte HID boot-protocol de 8 bytes.
+     * @return true si el reporte fue aceptado por el endpoint USB; false si estaba ocupado/no montado.
      */
-    void sendKeyboard(const KeyboardReport& report);
+    bool sendKeyboard(const KeyboardReport& report);
 
     /**
-     * Envía el reporte de mouse al host (SBC).
-     * @param dx, dy  Movimiento relativo.
+     * Intenta enviar el reporte de mouse al host.
+     * @param dx, dy  Movimiento relativo [-127, 127].
      * @param buttons Máscara de botones (bit0=izq, bit1=der, bit2=med).
+     * @return true si el reporte fue aceptado por el endpoint USB; false si estaba ocupado/no montado.
      */
-    void sendMouse(int8_t dx, int8_t dy, uint8_t buttons);
+    bool sendMouse(int8_t dx, int8_t dy, uint8_t buttons);
 
-    /** Envía reporte de mouse vacío (sin movimiento ni botones). */
-    void sendMouseIdle();
-
-    /** true si el host USB (SBC) ya enumeró el dispositivo. */
+    /** true si el host USB ya enumeró el dispositivo. */
     bool isMounted() const;
 
 private:
-    // Instancias TinyUSB para cada interfaz
     Adafruit_USBD_HID _hidKB;
     Adafruit_USBD_HID _hidMouse;
 
-    // Descriptor de reporte HID para teclado (boot protocol)
-    static const uint8_t _descKB[];
+    static const uint8_t  _descKB[];
     static const uint16_t _descKBLen;
 
-    // Descriptor de reporte HID para mouse
-    static const uint8_t _descMouse[];
+    static const uint8_t  _descMouse[];
     static const uint16_t _descMouseLen;
 };
