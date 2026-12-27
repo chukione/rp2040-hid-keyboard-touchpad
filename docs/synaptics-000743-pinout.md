@@ -1,249 +1,86 @@
-# Synaptics 000743-02 Rev A — Identificación de Pines
+# Synaptics TM-00501-002 (PCB 000743-02 Rev A) — Referencia Técnica y Pinout
 
-> **No existe datasheet público** para este número de parte.
-> Synaptics vendía estos módulos a fabricantes de laptops bajo NDA.
-> Esta guía te permite identificar los pines de forma segura con un multímetro.
+> **Estado:** ✅ Pinout verificado y probado correctamente mediante adaptador **PS/2 → USB**.
 
 ---
 
-## Documentación de referencia disponible
+## Identificación del módulo
 
-| Documento | Cómo obtenerlo |
-|-----------|---------------|
-| **Synaptics PS/2 TouchPad Interfacing Guide v4.5** | Buscar el PDF en Google — está en varios mirrors y Scribd |
-| **Driver Linux `synaptics.c`** | [kernel.org — synaptics.c](https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tree/drivers/input/mouse/synaptics.c) |
-| **Scancodes & PS/2 protocol** | https://www.win.tue.nl/~aeb/linux/kbd/scancodes-13.html |
-
----
-
-## ¿Es PS/2 o I²C?
-
-El `000743` es de una **generación PS/2** (Synaptics migró a I²C/SMBus ~2010+).
-El `Rev A` refuerza que es hardware antiguo → **casi con certeza PS/2**.
-
-### Prueba rápida (sin alimentar el touchpad)
-
-Multímetro en modo **ohmios**. Mide entre cada pin del conector y VCC
-(una vez que hayas identificado VCC con los pasos de abajo).
-
-| Resultado | Interpretación |
-|-----------|---------------|
-| ~4.7 kΩ – 10 kΩ en dos pines | ✅ Pull-ups PS/2 → son CLK y DATA |
-| Sin resistencia (~0 Ω) | Es GND |
-| Sin continuidad y sin resistencia | Es VCC (antes del pull-up) |
+| Campo | Valor |
+|-------|-------|
+| **Fabricante** | Synaptics |
+| **Modelo / P/N** | `TM-00501-002` |
+| **PCB** | `000743-02RevA` (ensamble `920-000743-02 Rev A`) |
+| **Equipo OEM asociado** | Dell Vostro 1000 (referencia Dell `QTCF2C`) |
+| **Protocolo** | **PS/2** (estándar 3 bytes + modo extendido Synaptics) |
+| **Alimentación** | **+5 V** (verificado con adaptador PS/2-USB) |
 
 ---
 
-## Procedimiento de identificación — Orden seguro
+## Pinout del conector (6 pines) y Test Points
 
-### Herramientas necesarias
+| Pin | Señal | Test Point PCB | Notas |
+|:---:|-------|:--------------:|-------|
+| **1** | **GND** | Plano de tierra | Masa / blindaje |
+| **2** | **CLK** | **TP10** | Reloj PS/2 (bidireccional, *open-collector*) |
+| **3** | **NC** | — | No conectado |
+| **4** | **DATA** | **TP11** | Datos PS/2 (bidireccional, *open-collector*) |
+| **5** | **NC** | — | No conectado |
+| **6** | **VCC** | **TP22** | Alimentación **+5 V** |
 
-- Multímetro (modo continuidad + modo ohmios)
-- Lupa o buena iluminación
-- Cables dupont o pinzas de cocodrilo
-
----
-
-### Paso 1 — Identificar GND *(más fácil)*
-
-```
-Multímetro → modo CONTINUIDAD (beep)
-Sonda negra → marco metálico / blindaje del touchpad
-Sonda roja  → probar cada pin del conector, uno a uno
-```
-
-- El pin (o pines) que haga **beep = GND** ✓
-- GND suele estar en el pin 1 o el último pin del conector
-- Algunos módulos tienen 2 pines GND juntos
-
-📝 **Anota:** Pin GND = `____`
-
----
-
-### Paso 2 — Identificar VCC
-
-Busca en la PCB del touchpad (con lupa):
-
-```
-Un condensador SMD pequeño (100 nF, marcado "104")
-cerca del conector ribbon → el pin que llega a ese
-condensador es VCC.
-```
-
-**Indicadores visuales adicionales:**
-- Traza ancha de cobre que va al chip principal
-- Si hay un regulador lineal LDO en la PCB → la entrada del regulador es VCC externa
-
-**Voltaje esperado:**
-
-| Señal | Voltaje típico para módulos de esta era |
-|-------|----------------------------------------|
-| VCC   | **5 V** (muy probable en 000743)       |
-| Lógica CLK/DATA | 5 V o 3.3 V (medir en T10/T11) |
-
-> ⚠️ **No alimentes todavía.** Identifica todos los pines antes de conectar cualquier voltaje.
-
-📝 **Anota:** Pin VCC = `____`
-
----
-
-### Paso 3 — Buscar Test Points en la PCB
-
-Los Synaptics de esta generación tienen puntos de prueba serigrafados.
-Búscalos con lupa en la PCB (pequeños círculos dorados con etiqueta `T__`):
-
-| Test Point | Señal         | Notas |
-|------------|--------------|-------|
-| **T22**    | +5 V (VCC)   | A veces tras resistencia de 470 Ω |
-| **T23**    | GND          | Conecta al plano de tierra |
-| **T10**    | CLK (PS/2)   | Reloj del protocolo |
-| **T11**    | DATA (PS/2)  | Datos bidireccionales |
-
-Si los encuentras, **usalos directamente** para las conexiones con el Pico — son más accesibles que el conector ribbon.
-
-📝 **Mapa de test points encontrados:**
-- T22 (VCC): `encontrado / no encontrado`
-- T23 (GND): `encontrado / no encontrado`
-- T10 (CLK): `encontrado / no encontrado`
-- T11 (DATA): `encontrado / no encontrado`
-
----
-
-### Paso 4 — Identificar CLK y DATA
-
-Una vez confirmados GND y VCC, los pines restantes son:
-- CLK y DATA (señales PS/2)
-- Botones físicos (si los tiene integrados)
-
-**Método con LED (sin osciloscopio):**
-
-```
-Circuito: Pin candidato → Resistencia 1 kΩ → LED → GND
-Alimenta el touchpad con VCC y GND correctos.
-Mueve el dedo sobre la superficie.
-```
-
-- Si el LED **parpadea rápido al mover el dedo** → es CLK ✓
-- Si el LED **cambia de estado al mover** → es DATA ✓
-- Si no hay reacción → es un pin de botón o NC
-
-📝 **Anota:**
-- Pin CLK  = `____`
-- Pin DATA = `____`
-
----
-
-### Paso 5 — Pines de botones (si aplica)
-
-Los botones físicos del touchpad suelen ser **switch a GND**:
-
-```
-Multímetro en continuidad.
-Presiona el botón izquierdo/derecho físico del touchpad.
-El pin que hace beep con GND al presionar = pin de botón.
-```
-
-| Botón  | Comportamiento eléctrico |
-|--------|--------------------------|
-| Izquierdo | Cierra circuito a GND al presionar |
-| Derecho   | Cierra circuito a GND al presionar |
-
-> En modo PS/2 estándar, los botones también se reportan en el byte de estado
-> del paquete de datos — no necesitas conectarlos por separado al Pico si
-> usas el protocolo PS/2 puro.
-
----
-
-## Tabla de registro — llenar con multímetro
-
-| # Pin conector | Señal identificada | Voltaje en reposo | Notas |
-|:--------------:|-------------------|:-----------------:|-------|
-| 1 | | | |
-| 2 | | | |
-| 3 | | | |
-| 4 | | | |
-| 5 | | | |
-| 6 | | | |
-
-*(Añade o quita filas según el número de pines de tu conector ribbon)*
+> Los test points `TP10`, `TP11` y `TP22` permiten soldar cables directamente en la PCB sin depender del conector FFC/ribbon.
 
 ---
 
 ## Conexión al Raspberry Pi Pico (RP2040)
 
-Una vez identificados los pines, conectar así:
+Pines definidos en [`src/config.h`](../src/config.h):
 
-```
-Touchpad          Pico (RP2040)
-─────────────────────────────────────────
-VCC  (5V)    →   VBUS (pin 40) o fuente 5V externa
-              ⚠️  NO usar 3.3V del Pico si es módulo de 5V
-GND          →   GND (cualquier pin GND del Pico)
-CLK          →   GP14  ← definido en config.h
-DATA         →   GP15  ← definido en config.h
-```
+| Touchpad (Conector / TP) | RP2040 (Pico) | Macro en `src/config.h` | Notas |
+|--------------------------|---------------|-------------------------|-------|
+| **VCC** (Pin 6 / `TP22`) | **VBUS** (pin 40) | — | Alimentación **+5 V** (o fuente externa 5 V) |
+| **GND** (Pin 1) | **GND** | — | Tierra común |
+| **CLK** (Pin 2 / `TP10`) | **GP16** | `PS2_CLK_PIN` | Requiere adaptación 5 V ↔ 3.3 V |
+| **DATA** (Pin 4 / `TP11`) | **GP17** | `PS2_DATA_PIN` | Requiere adaptación 5 V ↔ 3.3 V |
 
-**Pull-ups recomendados** (si el módulo no los tiene internamente):
+### Consideraciones eléctricas (PS/2 a 5 V con RP2040 a 3.3 V)
 
-```
-CLK  → resistencia 4.7 kΩ → VCC (5V a través de divisor si es necesario)
-DATA → resistencia 4.7 kΩ → VCC
-```
-
-> 💡 El RP2040 opera a **3.3 V**. Si el touchpad es de 5 V, las líneas CLK
-> y DATA necesitan protección. Opciones:
-> - **Divisor resistivo** simple: 2.2 kΩ + 3.3 kΩ en cada línea
-> - **Convertidor de nivel bidireccional** (ej. módulo con MOSFET BSS138) — recomendado
+- Las líneas `CLK` y `DATA` son **bidireccionales en colector abierto (*open-collector*)**; en reposo permanecen en alto mediante pull-ups de **4.7 kΩ – 10 kΩ** (capacitancia máxima recomendada en el bus: `500 pF`).
+- Como el touchpad opera a **5 V** y los GPIO del RP2040 son de **3.3 V** (no tolerantes a 5 V), se debe usar un **conversor de nivel bidireccional** (p. ej. módulo MOSFET `BSS138`) en `CLK` y `DATA`.
+- En modo PS/2 estándar, los botones izquierdo y derecho se reportan dentro del paquete de 3 bytes por las mismas líneas `CLK`/`DATA`.
 
 ---
 
-## Protocolo PS/2 — Verificación rápida
+## Verificación con el firmware
 
-Después de conectar, abre el monitor serial del Pico (115200 baud) con
-`DEBUG_SERIAL` activado en `platformio.ini`:
+Al activar `-DDEBUG_SERIAL` en [`platformio.ini`](../platformio.ini) y abrir el monitor serial a `115200 baud`, la inicialización correcta reporta:
 
-```ini
-build_flags =
-    -DUSE_TINYUSB
-    -DDEBUG_SERIAL     ; ← añadir esta línea
-    ...
-```
-
-Salida esperada al arrancar correctamente:
-
-```
+```text
 === PS2-USB Bridge iniciado ===
 PS2: Touchpad OK (modo stream)
 HID Composite: iniciado
 ```
 
-Si ves `PS2: Reset FAILED` — revisar:
-1. VCC y GND invertidos
-2. Voltaje incorrecto (3.3V vs 5V)
-3. CLK o DATA sin pull-up
-4. CLK y DATA intercambiados → swap los pines
-
 ---
 
-## Modo extendido Synaptics (opcional, para después)
+## Documentación de referencia
 
-Una vez que el modo estándar funcione, el touchpad puede activar su
-**modo extendido Synaptics** para datos absolutos (posición X/Y exacta,
-presión, detección multi-dedo básica).
+> **Nota sobre datasheets OEM:** No existe un datasheet público específico para el conjunto `TM-00501-002` / `000743-02RevA` porque Synaptics suministraba estos módulos a Dell bajo NDA. El protocolo eléctrico y lógico sigue la especificación oficial PS/2 de Synaptics listada abajo.
 
-La secuencia de activación es una serie de comandos `Set Resolution` (E8)
-en combinación específica. El documento **"Synaptics PS/2 Interfacing Guide v4.5"**
-detalla el proceso. El driver Linux `synaptics.c` es la referencia más
-completa disponible públicamente.
+### Documentación local en este repositorio
 
----
+- **[`docs/FYM6QKBIB8QCVZX.pdf`](./FYM6QKBIB8QCVZX.pdf)** — *Synaptics TouchPad Interfacing Guide, Second Edition* (**PN `510-000080-A`**, Rev. 2.5, 2001):
+  - **§2.1 – §2.5 (pp. 4–19):** Modo relativo compatible con mouse, modo absoluto (`X`, `Y`, `Z`, `W`), queries de información y *mode byte*.
+  - **§3.1 (pp. 27–28):** Interfaz eléctrica PS/2 (*open-collector*, pull-ups, conector mini-DIN-6 y variantes FFC).
+  - **§3.2 – §3.6 (pp. 29–42):** Temporización de bytes, secuencia de *power-on reset*, comandos PS/2, secuencias especiales Synaptics y formato de paquetes.
 
-## Checklist antes de encender
+### Referencias externas
 
-- [ ] GND identificado con continuidad al blindaje
-- [ ] VCC identificado (5V o 3.3V confirmado)
-- [ ] CLK identificado (T10 o con LED test)
-- [ ] DATA identificado (T11 o con LED test)
-- [ ] Nivel lógico compatible con el Pico (3.3V) — protección añadida si es 5V
-- [ ] Pull-ups en CLK y DATA confirmados (internos o externos)
-- [ ] Pines actualizados en `src/config.h`
+| Recurso | Descripción |
+|---------|-------------|
+| **Synaptics PS/2 TouchPad Interfacing Guide (`PN 511-000275-01`, Rev. A/B)** | Edición posterior de la guía oficial PS/2 de Synaptics (cubre queries extendidas, capacidades, presión `Z`, ancho `W`, gestos y modo pass-through; archivada en repositorios técnicos como ManualLib / Studylib / Scribd). |
+| **[Linux Kernel — `drivers/input/mouse/synaptics.c`](https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tree/drivers/input/mouse/synaptics.c)** | Implementación de referencia más completa del protocolo extendido Synaptics PS/2 (detección, secuencias `E8`, paquetes absolutos y quirks de hardware). |
+| **[Linux Kernel — `drivers/input/mouse/synaptics.h`](https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tree/drivers/input/mouse/synaptics.h)** | Definiciones de registros, bits de capacidad y comandos Synaptics. |
+| **[Linux Kernel — `drivers/input/mouse/psmouse-base.c`](https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tree/drivers/input/mouse/psmouse-base.c)** | Implementación base del protocolo PS/2 para dispositivos apuntadores. |
+| **[Linux Kernel Input Documentation](https://www.kernel.org/doc/html/latest/input/index.html)** | Documentación general del subsistema de entrada y `serio`/PS/2 en Linux. |
+| **[Andries Brouwer — PS/2 Mouse Protocol](https://www.win.tue.nl/~aeb/linux/kbd/scancodes-13.html)** | Referencia concisa del protocolo PS/2 estándar y formato de paquetes de mouse. |

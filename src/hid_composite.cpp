@@ -53,7 +53,7 @@ const uint8_t HIDComposite::_descKB[] = {
 };
 const uint16_t HIDComposite::_descKBLen = sizeof(_descKB);
 
-// ── Descriptor HID: Mouse (3 botones, ejes X e Y relativos de 8 bits) ────
+// ── Descriptor HID: Mouse (3 botones, X/Y, rueda vertical y pan horizontal) ──
 const uint8_t HIDComposite::_descMouse[] = {
     HID_USAGE_PAGE(HID_USAGE_PAGE_DESKTOP),
     HID_USAGE(HID_USAGE_DESKTOP_MOUSE),
@@ -77,13 +77,23 @@ const uint8_t HIDComposite::_descMouse[] = {
             HID_REPORT_SIZE(5),
             HID_INPUT(HID_CONSTANT),
 
-            // Ejes X e Y (relativos, -127 a 127)
+            // Ejes X, Y y rueda vertical (relativos, -127 a 127)
             HID_USAGE_PAGE(HID_USAGE_PAGE_DESKTOP),
             HID_USAGE(HID_USAGE_DESKTOP_X),
             HID_USAGE(HID_USAGE_DESKTOP_Y),
+            HID_USAGE(HID_USAGE_DESKTOP_WHEEL),
             HID_LOGICAL_MIN(0x81),
             HID_LOGICAL_MAX(0x7F),
-            HID_REPORT_COUNT(2),
+            HID_REPORT_COUNT(3),
+            HID_REPORT_SIZE(8),
+            HID_INPUT(HID_DATA | HID_VARIABLE | HID_RELATIVE),
+
+            // Scroll horizontal AC Pan (relativo, -127 a 127)
+            HID_USAGE_PAGE(HID_USAGE_PAGE_CONSUMER),
+            HID_USAGE_N(HID_USAGE_CONSUMER_AC_PAN, 2),
+            HID_LOGICAL_MIN(0x81),
+            HID_LOGICAL_MAX(0x7F),
+            HID_REPORT_COUNT(1),
             HID_REPORT_SIZE(8),
             HID_INPUT(HID_DATA | HID_VARIABLE | HID_RELATIVE),
 
@@ -98,10 +108,10 @@ void HIDComposite::begin() {
         TinyUSBDevice.begin(0);
     }
 
-    // Identidad del dispositivo USB (evita depender de build_flags/build_unflags)
-    TinyUSBDevice.setID(USB_DEV_VID, USB_DEV_PID);
-    TinyUSBDevice.setManufacturerDescriptor(USB_DEV_MANUFACTURER);
-    TinyUSBDevice.setProductDescriptor(USB_DEV_PRODUCT);
+    // Identidad del dispositivo USB (definida desde platformio.ini)
+    TinyUSBDevice.setID(USB_VID, USB_PID);
+    TinyUSBDevice.setManufacturerDescriptor(USB_MANUFACTURER);
+    TinyUSBDevice.setProductDescriptor(USB_PRODUCT);
 
     // Interfaz 0: teclado
     _hidKB.setPollInterval(2);
@@ -139,7 +149,7 @@ bool HIDComposite::sendKeyboard(const KeyboardReport& report) {
     return _hidKB.sendReport(0, &report, sizeof(report));
 }
 
-bool HIDComposite::sendMouse(int8_t dx, int8_t dy, uint8_t buttons) {
+bool HIDComposite::sendMouse(int8_t dx, int8_t dy, uint8_t buttons, int8_t wheel, int8_t pan) {
     if (!isMounted()) return false;
     if (TinyUSBDevice.suspended()) {
         TinyUSBDevice.remoteWakeup();
@@ -147,9 +157,11 @@ bool HIDComposite::sendMouse(int8_t dx, int8_t dy, uint8_t buttons) {
     }
     if (!_hidMouse.ready()) return false;
 
-    uint8_t buf[3];
+    uint8_t buf[5];
     buf[0] = buttons & 0x07;
     buf[1] = (uint8_t)dx;
     buf[2] = (uint8_t)dy;
+    buf[3] = (uint8_t)wheel;
+    buf[4] = (uint8_t)pan;
     return _hidMouse.sendReport(0, buf, sizeof(buf));
 }

@@ -3,7 +3,7 @@
  *
  * Expone ante el host (Samsung DeX / Orange Pi vía hub USB) dos interfaces HID:
  *   Interface 0 → Teclado (HID Keyboard, boot protocol)
- *   Interface 1 → Mouse   (HID Mouse, 3 botones + ejes XY relativos)
+ *   Interface 1 → Mouse   (HID Mouse, 3 botones + XY + rueda vertical + pan horizontal)
  */
 
 #pragma once
@@ -30,9 +30,11 @@ public:
      * Intenta enviar el reporte de mouse al host.
      * @param dx, dy  Movimiento relativo [-127, 127].
      * @param buttons Máscara de botones (bit0=izq, bit1=der, bit2=med).
+     * @param wheel   Scroll vertical [-127, 127] (+ arriba, - abajo).
+     * @param pan     Scroll horizontal AC Pan [-127, 127] (+ derecha, - izquierda).
      * @return true si el reporte fue aceptado por el endpoint USB; false si estaba ocupado/no montado.
      */
-    bool sendMouse(int8_t dx, int8_t dy, uint8_t buttons);
+    bool sendMouse(int8_t dx, int8_t dy, uint8_t buttons, int8_t wheel = 0, int8_t pan = 0);
 
     /** true si el host USB ya enumeró el dispositivo. */
     bool isMounted() const;

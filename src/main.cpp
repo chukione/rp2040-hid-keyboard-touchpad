@@ -4,9 +4,9 @@
  * ┌──────────────────────────────────────────────────────────────┐
  * │               RP2040 — PS2-USB HID Bridge                    │
  * │                                                              │
- * │   [Touchpad PS/2]─GP14/GP15──▶ ps2_touchpad.cpp             │
+ * │   [Touchpad PS/2]─GP16/GP17──▶ ps2_touchpad.cpp             │
  * │                                          │                   │
- * │   [Teclado USB]──GP20/GP21──▶ usb_host_kb.cpp               │
+ * │   [Teclado USB]──GP14/GP15──▶ usb_host_kb.cpp               │
  * │   (USB Host PIO)                         │                   │
  * │                                          ▼                   │
  * │                              hid_composite.cpp               │
@@ -46,6 +46,8 @@ static bool           lastKbConnected  = false;
 
 static int32_t        accumDx          = 0;
 static int32_t        accumDy          = 0;
+static int32_t        accumWheel       = 0;
+static int32_t        accumPan         = 0;
 static uint8_t        pendingButtons   = 0;
 static uint8_t        lastSentButtons  = 0;
 static bool           hasPendingBtnEvt = false;
@@ -92,6 +94,12 @@ void setup() {
 
 #ifdef DEBUG_SERIAL
     Serial.begin(115200);
+    // Esperar hasta 4 s a que el Monitor Serial se conecte para no perder el log inicial
+    uint32_t serialWaitStart = millis();
+    while (!Serial && (millis() - serialWaitStart) < 4000) {
+        delay(10);
+    }
+    delay(100);
     DBG_PRINTLN("=== PS2-USB Bridge iniciado ===");
 #endif
 
@@ -148,17 +156,21 @@ void loop() {
         }
         accumDx          = 0;
         accumDy          = 0;
+        accumWheel       = 0;
+        accumPan         = 0;
         hasPendingBtnEvt = false;
         return;
     }
 
     // Si no hay un cambio de botón esperando a enviarse, leer paquetes PS/2
-    // acumulando desplazamientos hasta que cambie el estado de botones.
+    // acumulando desplazamientos y scroll hasta que cambie el estado de botones.
     if (!hasPendingBtnEvt) {
         PS2Packet ps2pkt;
         while (touchpad.update(ps2pkt)) {
-            accumDx += ps2pkt.dx;
-            accumDy += ps2pkt.dy;
+            accumDx    += ps2pkt.dx;
+            accumDy    += ps2pkt.dy;
+            accumWheel += ps2pkt.wheel;
+            accumPan   += ps2pkt.pan;
 
             uint8_t buttons = 0;
             if (ps2pkt.left)   buttons |= 0x01;
@@ -174,17 +186,22 @@ void loop() {
         }
     }
 
-    // Enviar reporte de mouse solo si hay movimiento real o cambio de botones
+    // Enviar reporte de mouse si hay movimiento, scroll o cambio de botones
     bool btnChanged = (pendingButtons != lastSentButtons);
     bool hasMove    = (abs(accumDx) >= MOVE_THRESHOLD) || (abs(accumDy) >= MOVE_THRESHOLD);
+    bool hasScroll  = (accumWheel != 0) || (accumPan != 0);
 
-    if (btnChanged || hasMove) {
-        int8_t sendDx = (abs(accumDx) >= MOVE_THRESHOLD) ? (int8_t)constrain(accumDx, -127, 127) : 0;
-        int8_t sendDy = (abs(accumDy) >= MOVE_THRESHOLD) ? (int8_t)constrain(accumDy, -127, 127) : 0;
+    if (btnChanged || hasMove || hasScroll) {
+        int8_t sendDx    = (abs(accumDx) >= MOVE_THRESHOLD) ? (int8_t)constrain(accumDx, -127, 127) : 0;
+        int8_t sendDy    = (abs(accumDy) >= MOVE_THRESHOLD) ? (int8_t)constrain(accumDy, -127, 127) : 0;
+        int8_t sendWheel = (int8_t)constrain(accumWheel, -127, 127);
+        int8_t sendPan   = (int8_t)constrain(accumPan, -127, 127);
 
-        if (composite.sendMouse(sendDx, sendDy, pendingButtons)) {
+        if (composite.sendMouse(sendDx, sendDy, pendingButtons, sendWheel, sendPan)) {
             accumDx          -= sendDx;
             accumDy          -= sendDy;
+            accumWheel       -= sendWheel;
+            accumPan         -= sendPan;
             lastSentButtons   = pendingButtons;
             hasPendingBtnEvt  = false;
         }

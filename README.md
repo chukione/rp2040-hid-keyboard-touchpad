@@ -12,9 +12,9 @@ como un único **USB Composite HID** (teclado + mouse) hacia una SBC o PC host.
 ┌──────────────────────────────────────────────────────────────────┐
 │                         RP2040 (Pico)                            │
 │                                                                  │
-│  [Touchpad PS/2]─(GP14/GP15)──► ps2_touchpad  ─┐               │
+│  [Touchpad PS/2]─(GP16/GP17)──► ps2_touchpad  ─┐               │
 │                                                  ├─► Composite  │
-│  [Teclado USB]──(GP20/GP21)──► usb_host_kb  ───┘    HID Device  │
+│  [Teclado USB]──(GP14/GP15)──► usb_host_kb  ───┘    HID Device  │
 │                   PIO-USB                         (micro-USB)    │
 │                                                       │          │
 │                              Core 0: PS/2 + Device   │          │
@@ -27,33 +27,50 @@ como un único **USB Composite HID** (teclado + mouse) hacia una SBC o PC host.
 
 ---
 
+## Prototipo y esquemático
+
+### Montaje en protoboard
+
+![Prototipo en protoboard](docs/IMG_20261227_024536.jpg)
+
+### Esquemático eléctrico
+
+![Esquemático PS2-USB HID Bridge](docs/img/schematic.png)
+
+- **Archivo EAGLE (`.sch`):** [`docs/hardware/ps2-usb-bridge.sch`](docs/hardware/ps2-usb-bridge.sch) *(compatible con Autodesk EAGLE, Fusion Electronics y KiCad)*
+- **Esquemático vectorial (`.svg`):** [`docs/img/schematic.svg`](docs/img/schematic.svg)
+- **Pinout detallado del touchpad Synaptics:** [`docs/synaptics-000743-pinout.md`](docs/synaptics-000743-pinout.md)
+- **Notas para paso a producción (RP2040-Zero sin puerto serie):** [`docs/rp2040-zero-production.md`](docs/rp2040-zero-production.md)
+
+---
+
 ## Diagrama de conexión
 
-### Touchpad PS/2
+### Touchpad PS/2 (Synaptics `000743-02RevA` / `TM-00501-002`, 5 V)
 
-| Pin Touchpad | GPIO Pico | Notas                              |
-|--------------|-----------|------------------------------------|
-| CLK          | GP14      | Requiere pull-up externo de 4.7 kΩ |
-| DATA         | GP15      | Requiere pull-up externo de 4.7 kΩ |
-| VCC          | 3.3 V     | Verificar datasheet del touchpad   |
-| GND          | GND       |                                    |
+Las líneas `CLK` y `DATA` son bidireccionales *open-collector* a 5 V, por lo que se conectan a través de un **conversor de nivel bidireccional BSS138** (con pull-ups integrados de 10 kΩ en ambos lados).
 
-> ⚠️ Algunos touchpads necesitan 5 V en VCC. En ese caso usa el pin VBUS
-> del Pico y añade un nivel lógico 3.3 V/5 V en CLK y DATA.
+| Pin Touchpad (FFC / TP) | BSS138 Shifter | Pico (RP2040) | Notas |
+|-------------------------|----------------|---------------|-------|
+| Pin 6 — `VCC` (`TP22`)  | `HV`           | `VBUS` (pin 40) | Alimentación +5 V |
+| —                       | `LV`           | `3V3(OUT)` (pin 36) | Referencia lógica 3.3 V |
+| Pin 2 — `CLK` (`TP10`)  | `HV1` ↔ `LV1`  | `GP16` (pin 21) | Reloj PS/2 |
+| Pin 4 — `DATA` (`TP11`) | `HV2` ↔ `LV2`  | `GP17` (pin 22) | Datos PS/2 |
+| Pin 1 — `GND`           | `GND` (LV/HV)  | `GND`           | Tierra común |
 
 ### Teclado USB (PIO-USB Host)
 
-| Señal | GPIO Pico | Notas                              |
-|-------|-----------|------------------------------------|
-| D+    | GP20      | Resistencia de 22 Ω en serie       |
-| D-    | GP21      | Resistencia de 22 Ω en serie (D+ + 1) |
-| VBUS  | VSYS/5 V  | Alimentar teclado desde el Pico    |
-| GND   | GND       |                                    |
+| Señal | Pico (RP2040) | Notas |
+|-------|---------------|-------|
+| `D+`  | `GP14` (pin 19) | Resistencia de **22 Ω** en serie (`R1`) |
+| `D-`  | `GP15` (pin 20) | Resistencia de **22 Ω** en serie (`R2`, siempre `D+ + 1`) |
+| `VBUS`| `VBUS` (pin 40) | +5 V para el teclado |
+| `GND` | `GND`           | Tierra común |
 
-### USB Device (hacia SBC)
+### USB Device (hacia SBC / PC)
 
-Usar el conector **micro-USB nativo** del Pico. La SBC lo enumerará como
-un dispositivo HID compuesto con dos interfaces.
+Usar el conector **micro-USB nativo** del Pico. El host lo enumerará como
+un dispositivo HID compuesto con teclado y mouse (con scroll vertical y horizontal).
 
 ---
 
@@ -94,14 +111,24 @@ pio device monitor
 
 ```
 usb-hid-device/
-├── platformio.ini          # Configuración PlatformIO
+├── platformio.ini                   # Entornos `pico` (principal) y `ps2diag` (diagnóstico)
+├── docs/
+│   ├── IMG_20261227_024536.jpg      # Foto del prototipo en protoboard
+│   ├── synaptics-000743-pinout.md   # Pinout y referencia del touchpad Synaptics
+│   ├── rp2040-zero-production.md    # Notas para migración a RP2040-Zero (pines + quitar CDC)
+│   ├── hardware/
+│   │   └── ps2-usb-bridge.sch       # Esquemático Autodesk EAGLE
+│   └── img/
+│       ├── schematic.png            # Esquemático renderizado (PNG)
+│       └── schematic.svg            # Esquemático vectorial (SVG)
 └── src/
-    ├── config.h            # Pines y constantes globales
-    ├── tusb_config.h       # Configuración TinyUSB (device + host)
-    ├── ps2_touchpad.h/.cpp # Driver PS/2 con ISR bit-bang
-    ├── usb_host_kb.h/.cpp  # Capa USB Host para teclado
-    ├── hid_composite.h/.cpp# Descriptor y envío USB Composite
-    └── main.cpp            # Orquestador dual-core
+    ├── config.h                     # Pines, escalado y parámetros de scroll/gestos
+    ├── ps2_touchpad.h/.cpp          # Driver PS/2 (Relativo + Synaptics Absoluto/W-mode)
+    ├── usb_host_kb.h/.cpp           # Capa USB Host para teclado (PIO-USB)
+    ├── hid_composite.h/.cpp         # Descriptor y envío USB Composite HID (teclado + mouse/scroll)
+    ├── main.cpp                     # Orquestador dual-core
+    └── diag/
+        └── ps2_diag.cpp             # Firmware aislado de diagnóstico PS/2
 ```
 
 ---
@@ -112,14 +139,14 @@ usb-hid-device/
 
 Editar `src/config.h`:
 ```cpp
-#define PS2_CLK_PIN   14
-#define PS2_DATA_PIN  15
+#define PS2_CLK_PIN   16
+#define PS2_DATA_PIN  17
 ```
 
 ### Cambiar pines USB Host
 
 ```cpp
-#define USB_HOST_DP_PIN 20   // D+ (D- = D+ + 1)
+#define USB_HOST_DP_PIN 14   // D+ (D- = D+ + 1)
 ```
 
 ### Activar debug serial
@@ -156,12 +183,13 @@ La recepción PS/2 se hace mediante interrupción en el flanco de bajada del
 reloj.  El byte recibido se deposita en un buffer circular de 32 bytes que
 el `loop()` drena en cada iteración.
 
-### Protocolo PS/2
+### Protocolo PS/2 y Synaptics
 
-Los touchpads de portátil suelen ser compatibles con el protocolo PS/2
-estándar (modo stream, paquetes de 3 bytes). Algunos (Synaptics, ALPS)
-tienen modos extendidos accesibles con comandos adicionales. Esta base usa
-el modo estándar; los modos extendidos pueden implementarse sobre ella.
+Al iniciar, el firmware consulta la identidad y capacidades Synaptics del touchpad.
+Si el dispositivo soporta modo extendido (*W-mode*), activa el **modo Synaptics Absoluto + W-mode**
+(paquetes de 6 bytes a 80 pps) para habilitar **scroll vertical/horizontal con dos dedos** y
+*tap-to-click* (configurable desde `src/config.h`). Para touchpads PS/2 genéricos cae
+automáticamente al modo relativo estándar de 3 bytes.
 
 ---
 
