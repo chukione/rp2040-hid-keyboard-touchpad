@@ -1,29 +1,29 @@
-# Notas de migración a producción — Waveshare RP2040-Zero
+# Production Migration Notes — Waveshare RP2040-Zero
 
-> Estado: **Pendiente** (actualmente en prototipado sobre Raspberry Pi Pico en protoboard).
-> Documento de referencia para cuando se pase el proyecto a un **RP2040-Zero** definitivo.
+> Status: **Planned** (currently prototyping on a Raspberry Pi Pico breadboard).
+> Reference guide for migrating this cyberdeck / 3D-printed lapdock bridge onto a compact **Waveshare RP2040-Zero** board.
 
 ---
 
-## 1. Reasignación de pines (headers del RP2040-Zero)
+## 1. Pin Remapping (RP2040-Zero Castellated Headers)
 
-En el **Waveshare RP2040-Zero**, no todos los GPIO usados en el prototipo con Pico están expuestos en los headers exteriores:
+Not all GPIOs used on the full-size Raspberry Pi Pico prototype are exposed on the outer castellated headers of the **Waveshare RP2040-Zero**:
 
-| Señal | Pico (actual) | Estado en RP2040-Zero | Propuesta para RP2040-Zero |
-|-------|:-------------:|-----------------------|:--------------------------:|
-| USB Host `D+` (`R1` 22 Ω) | `GP14` | Expuesto (borde izquierdo) | **`GP14`** (sin cambios) |
-| USB Host `D-` (`R2` 22 Ω) | `GP15` | Expuesto (borde izquierdo) | **`GP15`** (sin cambios) |
-| PS/2 `CLK` (vía BSS138 `LV1`) | `GP16` | **NO expuesto** (cableado internamente al LED WS2812 RGB) | **`GP26`** (borde izquierdo) |
-| PS/2 `DATA` (vía BSS138 `LV2`) | `GP17` | **NO expuesto** (solo pad SMD trasero) | **`GP27`** (borde izquierdo) |
-| Alimentación +5 V (`HV` / VBUS Host / TouchPad) | `VBUS` (pin 40) | Pin `5V` (borde izquierdo) | **`5V`** |
-| Referencia +3.3 V (`LV` BSS138) | `3V3(OUT)` (pin 36) | Pin `3V3` (borde izquierdo) | **`3V3`** |
-| Tierra común | `GND` | Pin `GND` (borde izquierdo) | **`GND`** |
+| Signal | Pico (current) | RP2040-Zero Status | Proposed RP2040-Zero Pin |
+|--------|:--------------:|--------------------|:------------------------:|
+| USB Host `D+` (`R1` 22 Ω) | `GP14` | Exposed (left edge) | **`GP14`** (unchanged) |
+| USB Host `D-` (`R2` 22 Ω) | `GP15` | Exposed (left edge) | **`GP15`** (unchanged) |
+| PS/2 `CLK` (via BSS138 `LV1`) | `GP16` | **NOT exposed** (hard-wired to onboard WS2812 RGB LED) | **`GP26`** (left edge) |
+| PS/2 `DATA` (via BSS138 `LV2`) | `GP17` | **NOT exposed** (underside SMD pad only) | **`GP27`** (left edge) |
+| +5 V Power (`HV` / Host VBUS / TouchPad) | `VBUS` (pin 40) | `5V` pin (left edge) | **`5V`** |
+| +3.3 V Reference (`LV` BSS138) | `3V3(OUT)` (pin 36) | `3V3` pin (left edge) | **`3V3`** |
+| Common Ground | `GND` | `GND` pin (left edge) | **`GND`** |
 
-> Con `GP26`/`GP27` para PS/2 y `GP14`/`GP15` para PIO-USB, **todas las conexiones** (`5V`, `GND`, `3V3`, `GP27`, `GP26`, `GP15`, `GP14`) quedan en el mismo borde izquierdo del RP2040-Zero.
-> (Alternativa si se prefieren pines digitales puros en el otro lado: `GP2`/`GP3` en el borde derecho o `GP12`/`GP13` en el borde inferior.)
+> Using `GP26`/`GP27` for PS/2 and `GP14`/`GP15` for PIO-USB places **every single connection** (`5V`, `GND`, `3V3`, `GP27`, `GP26`, `GP15`, `GP14`) along the same left edge of the RP2040-Zero.
+> *(Alternatives on other edges: `GP2`/`GP3` on the right edge or `GP12`/`GP13` on the bottom edge.)*
 
-### Cambios de código al migrar
-En [`src/config.h`](../src/config.h), permitir override desde `platformio.ini` con `#ifndef`:
+### Code Changes When Migrating
+Wrap `PS2_CLK_PIN` and `PS2_DATA_PIN` in [`src/config.h`](../src/config.h) with `#ifndef` guards:
 ```cpp
 #ifndef PS2_CLK_PIN
   #define PS2_CLK_PIN   16
@@ -32,35 +32,35 @@ En [`src/config.h`](../src/config.h), permitir override desde `platformio.ini` c
   #define PS2_DATA_PIN  17
 #endif
 ```
-Y agregar un entorno `[env:rp2040zero]` en [`platformio.ini`](../platformio.ini) (con `board = waveshare_rp2040_zero`, `-DPS2_CLK_PIN=26`, `-DPS2_DATA_PIN=27` y sin `-DDEBUG_SERIAL`).
+Then add an `[env:rp2040zero]` environment in [`platformio.ini`](../platformio.ini) with `board = waveshare_rp2040_zero`, `-DPS2_CLK_PIN=26`, `-DPS2_DATA_PIN=27`, and without `-DDEBUG_SERIAL`.
 
 ---
 
-## 2. Eliminar el puerto serie USB (`/dev/ttyACM0`) en producción
+## 2. Removing the USB Serial Port (`/dev/ttyACM0`) in Production
 
-Comentar `-DDEBUG_SERIAL` en [`platformio.ini`](../platformio.ini) **no basta** por sí solo para ocultar `/dev/ttyACM0`: únicamente suprime los `Serial.print` y la espera inicial de 4 s, pero `arduino-pico` + `Adafruit_TinyUSB` sigue registrando la interfaz USB CDC antes de `setup()`.
+Commenting out `-DDEBUG_SERIAL` in [`platformio.ini`](../platformio.ini) **is not sufficient** by itself to hide `/dev/ttyACM0`: it removes debug prints and the 4-second startup wait, but `arduino-pico` + `Adafruit_TinyUSB` still registers the USB CDC serial interface before `setup()`.
 
-Para que el host vea **únicamente Teclado + Mouse HID** (sin interfaz `cdc_acm`):
+To expose **only Keyboard + Mouse HID** (no `cdc_acm` port):
 
-1. Comentar o eliminar `-DDEBUG_SERIAL` en `platformio.ini`.
-2. En [`src/hid_composite.cpp`](../src/hid_composite.cpp), al principio de `HIDComposite::begin()` —antes de registrar `_hidKB` y `_hidMouse` y de ejecutar `TinyUSBDevice.detach()` / `attach()`—, añadir:
+1. Comment out or remove `-DDEBUG_SERIAL` in `platformio.ini`.
+2. In [`src/hid_composite.cpp`](../src/hid_composite.cpp), at the start of `HIDComposite::begin()` — before registering `_hidKB` and `_hidMouse` and before `TinyUSBDevice.detach()` / `attach()` — add:
    ```cpp
    #ifndef DEBUG_SERIAL
-       // Quita la interfaz USB CDC (/dev/ttyACM0) del descriptor antes de registrar HID
+       // Strip the USB CDC serial interface (/dev/ttyACM0) before registering HID
        Serial.end();
    #endif
    ```
-   *(En `Adafruit_USBD_CDC::end()`, esto invoca `TinyUSBDevice.clearConfiguration()` limpiando el descriptor de configuración previo.)*
+   *(In `Adafruit_USBD_CDC::end()`, this calls `TinyUSBDevice.clearConfiguration()`, removing CDC from the USB configuration descriptor.)*
 
-### Precaución al flashear sin CDC
-Sin puerto serial USB se pierde el auto-reset por toque a 1200 baud. Para volver a flashear la placa en producción:
-- Mantener presionado el botón **BOOT** del RP2040-Zero y pulsar **RESET** (o mantener **BOOT** al conectar el cable USB-C) para entrar en modo `RPI-RP2`.
+### Flashing Note Without CDC
+Without USB CDC Serial, 1200-baud auto-reset into bootloader mode is no longer available. To re-flash the RP2040-Zero in production:
+- Hold **BOOT** and press **RESET** (or hold **BOOT** while plugging in USB-C) to enter `RPI-RP2` bootloader mode.
 
 ---
 
-## 3. Checklist rápido antes del montaje final
-- [ ] Validar scroll con dos dedos y tap-to-click en el prototipo de protoboard (ajustar `ABS_CURSOR_DIV`, `ABS_SCROLL_DIV`, `SCROLL_NATURAL` en `src/config.h`).
-- [ ] Agregar entorno `[env:rp2040zero]` en `platformio.ini` con `GP26`/`GP27` y sin `-DDEBUG_SERIAL`.
-- [ ] Agregar `#ifndef DEBUG_SERIAL Serial.end(); #endif` en `HIDComposite::begin()`.
-- [ ] Verificar con `dmesg` / `lsusb -v` en el host que solo se enumeran las dos interfaces HID (sin `cdc_acm`).
-- [ ] Actualizar esquemático (`docs/hardware/ps2-usb-bridge.sch`) si se pasa a PCB o protoboard definitivo con RP2040-Zero.
+## 3. Pre-Production Checklist
+- [ ] Fine-tune `ABS_CURSOR_DIV`, `ABS_SCROLL_DIV`, `SCROLL_NATURAL`, and `ENABLE_TAP_CLICK` in `src/config.h`.
+- [ ] Add `[env:rp2040zero]` in `platformio.ini` with `GP26`/`GP27` and without `-DDEBUG_SERIAL`.
+- [ ] Add `#ifndef DEBUG_SERIAL Serial.end(); #endif` in `HIDComposite::begin()`.
+- [ ] Verify with `dmesg` / `lsusb -v` that only the two HID interfaces enumerate (no `cdc_acm`).
+- [ ] Update the schematic (`docs/hardware/ps2-usb-bridge.sch`) when transitioning to the RP2040-Zero PCB/carrier.

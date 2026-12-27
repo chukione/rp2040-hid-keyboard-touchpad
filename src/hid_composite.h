@@ -1,9 +1,10 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * hid_composite.h – Descriptor y envío del dispositivo USB Composite HID
+ * hid_composite.h – USB Composite HID device descriptors and report sender
  *
- * Expone ante el host (Samsung DeX / Orange Pi vía hub USB) dos interfaces HID:
- *   Interface 0 → Teclado (HID Keyboard, boot protocol)
- *   Interface 1 → Mouse   (HID Mouse, 3 botones + XY + rueda vertical + pan horizontal)
+ * Exposes two HID interfaces to the host (Cyberdeck / Lapdock / SBC / PC):
+ *   Interface 0 → Keyboard (HID Keyboard, boot protocol)
+ *   Interface 1 → Mouse    (HID Mouse, 3 buttons + X/Y + vertical wheel + horizontal pan)
  */
 
 #pragma once
@@ -16,27 +17,27 @@ class HIDComposite {
 public:
     HIDComposite() = default;
 
-    /** Inicializa TinyUSB Device con el descriptor compuesto y re-enumera si ya estaba montado. */
+    /** Initializes TinyUSB Device with the composite descriptors and re-enumerates if already mounted. */
     void begin();
 
     /**
-     * Intenta enviar el reporte de teclado al host.
-     * @param report Reporte HID boot-protocol de 8 bytes.
-     * @return true si el reporte fue aceptado por el endpoint USB; false si estaba ocupado/no montado.
+     * Attempts to send a keyboard report to the host.
+     * @param report 8-byte boot-protocol HID keyboard report.
+     * @return true if accepted by the USB endpoint; false if busy or unmounted.
      */
     bool sendKeyboard(const KeyboardReport& report);
 
     /**
-     * Intenta enviar el reporte de mouse al host.
-     * @param dx, dy  Movimiento relativo [-127, 127].
-     * @param buttons Máscara de botones (bit0=izq, bit1=der, bit2=med).
-     * @param wheel   Scroll vertical [-127, 127] (+ arriba, - abajo).
-     * @param pan     Scroll horizontal AC Pan [-127, 127] (+ derecha, - izquierda).
-     * @return true si el reporte fue aceptado por el endpoint USB; false si estaba ocupado/no montado.
+     * Attempts to send a mouse report to the host.
+     * @param dx, dy  Relative motion [-127, 127].
+     * @param buttons Button bitmask (bit0=left, bit1=right, bit2=middle).
+     * @param wheel   Vertical scroll [-127, 127] (+ up, - down).
+     * @param pan     Horizontal AC Pan scroll [-127, 127] (+ right, - left).
+     * @return true if accepted by the USB endpoint; false if busy or unmounted.
      */
     bool sendMouse(int8_t dx, int8_t dy, uint8_t buttons, int8_t wheel = 0, int8_t pan = 0);
 
-    /** true si el host USB ya enumeró el dispositivo. */
+    /** true if the USB host has enumerated this device. */
     bool isMounted() const;
 
 private:

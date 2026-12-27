@@ -1,86 +1,86 @@
-# Synaptics TM-00501-002 (PCB 000743-02 Rev A) — Referencia Técnica y Pinout
+# Synaptics TM-00501-002 (PCB 000743-02 Rev A) — Pinout & Technical Reference
 
-> **Estado:** ✅ Pinout verificado y probado correctamente mediante adaptador **PS/2 → USB**.
+> **Status:** Verified and tested on Raspberry Pi Pico (RP2040) in both standard PS/2 Relative mode and Synaptics Absolute + W-mode (firmware 6.3).
 
 ---
 
-## Identificación del módulo
+## Module Identification
 
-| Campo | Valor |
+| Field | Value |
 |-------|-------|
-| **Fabricante** | Synaptics |
-| **Modelo / P/N** | `TM-00501-002` |
-| **PCB** | `000743-02RevA` (ensamble `920-000743-02 Rev A`) |
-| **Equipo OEM asociado** | Dell Vostro 1000 (referencia Dell `QTCF2C`) |
-| **Protocolo** | **PS/2** (estándar 3 bytes + modo extendido Synaptics) |
-| **Alimentación** | **+5 V** (verificado con adaptador PS/2-USB) |
+| **Manufacturer** | Synaptics |
+| **Model / P/N** | `TM-00501-002` |
+| **PCB** | `000743-02RevA` (assembly `920-000743-02 Rev A`) |
+| **OEM Laptop** | Dell Vostro 1000 (Dell reference `QTCF2C`) |
+| **Protocol** | **PS/2** (standard 3-byte Relative + Synaptics 6-byte Absolute/W-mode) |
+| **Supply Voltage** | **+5 V** |
 
 ---
 
-## Pinout del conector (6 pines) y Test Points
+## 6-Pin Connector Pinout & Test Points
 
-| Pin | Señal | Test Point PCB | Notas |
-|:---:|-------|:--------------:|-------|
-| **1** | **GND** | Plano de tierra | Masa / blindaje |
-| **2** | **CLK** | **TP10** | Reloj PS/2 (bidireccional, *open-collector*) |
-| **3** | **NC** | — | No conectado |
-| **4** | **DATA** | **TP11** | Datos PS/2 (bidireccional, *open-collector*) |
-| **5** | **NC** | — | No conectado |
-| **6** | **VCC** | **TP22** | Alimentación **+5 V** |
+| Pin | Signal | PCB Test Point | Notes |
+|:---:|--------|:--------------:|-------|
+| **1** | **GND** | Ground plane | Ground / shield |
+| **2** | **CLK** | **TP10** | PS/2 clock (bidirectional, open-collector) |
+| **3** | **NC** | — | Not connected |
+| **4** | **DATA** | **TP11** | PS/2 data (bidirectional, open-collector) |
+| **5** | **NC** | — | Not connected |
+| **6** | **VCC** | **TP22** | **+5 V** power supply |
 
-> Los test points `TP10`, `TP11` y `TP22` permiten soldar cables directamente en la PCB sin depender del conector FFC/ribbon.
-
----
-
-## Conexión al Raspberry Pi Pico (RP2040)
-
-Pines definidos en [`src/config.h`](../src/config.h):
-
-| Touchpad (Conector / TP) | RP2040 (Pico) | Macro en `src/config.h` | Notas |
-|--------------------------|---------------|-------------------------|-------|
-| **VCC** (Pin 6 / `TP22`) | **VBUS** (pin 40) | — | Alimentación **+5 V** (o fuente externa 5 V) |
-| **GND** (Pin 1) | **GND** | — | Tierra común |
-| **CLK** (Pin 2 / `TP10`) | **GP16** | `PS2_CLK_PIN` | Requiere adaptación 5 V ↔ 3.3 V |
-| **DATA** (Pin 4 / `TP11`) | **GP17** | `PS2_DATA_PIN` | Requiere adaptación 5 V ↔ 3.3 V |
-
-### Consideraciones eléctricas (PS/2 a 5 V con RP2040 a 3.3 V)
-
-- Las líneas `CLK` y `DATA` son **bidireccionales en colector abierto (*open-collector*)**; en reposo permanecen en alto mediante pull-ups de **4.7 kΩ – 10 kΩ** (capacitancia máxima recomendada en el bus: `500 pF`).
-- Como el touchpad opera a **5 V** y los GPIO del RP2040 son de **3.3 V** (no tolerantes a 5 V), se debe usar un **conversor de nivel bidireccional** (p. ej. módulo MOSFET `BSS138`) en `CLK` y `DATA`.
-- En modo PS/2 estándar, los botones izquierdo y derecho se reportan dentro del paquete de 3 bytes por las mismas líneas `CLK`/`DATA`.
+> Test points `TP10`, `TP11`, and `TP22` allow soldering wires directly to the PCB if an FFC breakout adapter is not available.
 
 ---
 
-## Verificación con el firmware
+## Raspberry Pi Pico (RP2040) Wiring
 
-Al activar `-DDEBUG_SERIAL` en [`platformio.ini`](../platformio.ini) y abrir el monitor serial a `115200 baud`, la inicialización correcta reporta:
+Pins defined in [`src/config.h`](../src/config.h):
+
+| TouchPad (Connector / TP) | RP2040 (Pico) | Macro in `src/config.h` | Notes |
+|---------------------------|---------------|-------------------------|-------|
+| **VCC** (Pin 6 / `TP22`) | **VBUS** (pin 40) | — | **+5 V** supply |
+| **GND** (Pin 1) | **GND** | — | Common ground |
+| **CLK** (Pin 2 / `TP10`) | **GP16** | `PS2_CLK_PIN` | Requires 5 V ↔ 3.3 V bidirectional shifter |
+| **DATA** (Pin 4 / `TP11`) | **GP17** | `PS2_DATA_PIN` | Requires 5 V ↔ 3.3 V bidirectional shifter |
+
+### Electrical Considerations (5 V PS/2 with 3.3 V RP2040)
+
+- `CLK` and `DATA` are **bidirectional open-collector** lines; at idle they are pulled high via **4.7 kΩ – 10 kΩ** pull-ups (recommended max bus capacitance: `500 pF`).
+- Because the touchpad runs at **5 V** and RP2040 GPIOs are **3.3 V** (not 5 V tolerant), use a **bidirectional MOSFET level shifter** (e.g. `BSS138` 4-channel module, which also provides 10 kΩ pull-ups on both LV and HV sides).
+- Physical left and right buttons are reported inside both 3-byte Relative packets and 6-byte Synaptics Absolute packets over `CLK`/`DATA`.
+
+---
+
+## Firmware Verification
+
+With `-DDEBUG_SERIAL` enabled in [`platformio.ini`](../platformio.ini) and the serial monitor open at `115200 baud`, successful initialization logs:
 
 ```text
-=== PS2-USB Bridge iniciado ===
-PS2: Touchpad OK (modo stream)
-HID Composite: iniciado
+=== PS2-USB Bridge started ===
+PS2: Synaptics detected fw 6.3
+PS2: Synaptics Absolute + W-mode OK (2-finger scroll active)
+Setup complete.
 ```
 
 ---
 
-## Documentación de referencia
+## Reference Documentation
 
-> **Nota sobre datasheets OEM:** No existe un datasheet público específico para el conjunto `TM-00501-002` / `000743-02RevA` porque Synaptics suministraba estos módulos a Dell bajo NDA. El protocolo eléctrico y lógico sigue la especificación oficial PS/2 de Synaptics listada abajo.
+> **OEM Datasheet Note:** No public datasheet exists for the exact `TM-00501-002` / `000743-02RevA` assembly because Synaptics supplied these modules to Dell under NDA. The electrical and logical protocol follows the official Synaptics PS/2 Interfacing Guide below.
 
-### Documentación local en este repositorio
+### Local Documentation in This Repository
 
 - **[`docs/FYM6QKBIB8QCVZX.pdf`](./FYM6QKBIB8QCVZX.pdf)** — *Synaptics TouchPad Interfacing Guide, Second Edition* (**PN `510-000080-A`**, Rev. 2.5, 2001):
-  - **§2.1 – §2.5 (pp. 4–19):** Modo relativo compatible con mouse, modo absoluto (`X`, `Y`, `Z`, `W`), queries de información y *mode byte*.
-  - **§3.1 (pp. 27–28):** Interfaz eléctrica PS/2 (*open-collector*, pull-ups, conector mini-DIN-6 y variantes FFC).
-  - **§3.2 – §3.6 (pp. 29–42):** Temporización de bytes, secuencia de *power-on reset*, comandos PS/2, secuencias especiales Synaptics y formato de paquetes.
+  - **§2.1 – §2.5 (pp. 4–19):** Mouse-compatible Relative mode, Absolute mode (`X`, `Y`, `Z`, `W`), information queries, and mode byte.
+  - **§3.1 (pp. 27–28):** PS/2 electrical interface (open-collector, pull-ups, mini-DIN-6 and FFC pinouts).
+  - **§3.2 – §3.6 (pp. 29–42):** Byte timing, power-on reset, PS/2 command set, Synaptics special command sequences, and packet formats.
 
-### Referencias externas
+### External References
 
-| Recurso | Descripción |
-|---------|-------------|
-| **Synaptics PS/2 TouchPad Interfacing Guide (`PN 511-000275-01`, Rev. A/B)** | Edición posterior de la guía oficial PS/2 de Synaptics (cubre queries extendidas, capacidades, presión `Z`, ancho `W`, gestos y modo pass-through; archivada en repositorios técnicos como ManualLib / Studylib / Scribd). |
-| **[Linux Kernel — `drivers/input/mouse/synaptics.c`](https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tree/drivers/input/mouse/synaptics.c)** | Implementación de referencia más completa del protocolo extendido Synaptics PS/2 (detección, secuencias `E8`, paquetes absolutos y quirks de hardware). |
-| **[Linux Kernel — `drivers/input/mouse/synaptics.h`](https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tree/drivers/input/mouse/synaptics.h)** | Definiciones de registros, bits de capacidad y comandos Synaptics. |
-| **[Linux Kernel — `drivers/input/mouse/psmouse-base.c`](https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tree/drivers/input/mouse/psmouse-base.c)** | Implementación base del protocolo PS/2 para dispositivos apuntadores. |
-| **[Linux Kernel Input Documentation](https://www.kernel.org/doc/html/latest/input/index.html)** | Documentación general del subsistema de entrada y `serio`/PS/2 en Linux. |
-| **[Andries Brouwer — PS/2 Mouse Protocol](https://www.win.tue.nl/~aeb/linux/kbd/scancodes-13.html)** | Referencia concisa del protocolo PS/2 estándar y formato de paquetes de mouse. |
+| Resource | Description |
+|----------|-------------|
+| **Synaptics PS/2 TouchPad Interfacing Guide (`PN 511-000275-01`, Rev. A/B)** | Later edition covering extended queries, capabilities, `Z` pressure, `W` width, gestures, and pass-through mode. |
+| **[Linux Kernel — `drivers/input/mouse/synaptics.c`](https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tree/drivers/input/mouse/synaptics.c)** | Reference implementation of the extended Synaptics PS/2 protocol (detection, `E8` sliced commands, absolute packets, hardware quirks). |
+| **[Linux Kernel — `drivers/input/mouse/synaptics.h`](https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tree/drivers/input/mouse/synaptics.h)** | Register definitions, capability bits, and Synaptics command constants. |
+| **[Linux Kernel — `drivers/input/mouse/psmouse-base.c`](https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tree/drivers/input/mouse/psmouse-base.c)** | Base PS/2 pointing-device protocol implementation. |
+| **[Andries Brouwer — PS/2 Mouse Protocol](https://www.win.tue.nl/~aeb/linux/kbd/scancodes-13.html)** | Concise reference for standard PS/2 mouse commands and packet formats. |

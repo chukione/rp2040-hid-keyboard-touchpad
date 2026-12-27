@@ -1,19 +1,20 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * hid_composite.cpp – Implementación del dispositivo USB Composite HID
+ * hid_composite.cpp – USB Composite HID device implementation
  *
- * Descriptores HID conformes a USB HID 1.11 para máxima compatibilidad con
- * Linux (Orange Pi), Android / Samsung DeX y BIOS/UEFI.
+ * USB HID 1.11 compliant descriptors for broad compatibility with
+ * Linux (Raspberry Pi / Orange Pi), Android / Samsung DeX, and BIOS/UEFI.
  */
 
 #include "hid_composite.h"
 
-// ── Descriptor HID: Teclado (boot protocol, 8 bytes) ─────────────────────
+// ── HID Descriptor: Keyboard (boot protocol, 8 bytes) ────────────────────
 const uint8_t HIDComposite::_descKB[] = {
     HID_USAGE_PAGE(HID_USAGE_PAGE_DESKTOP),
     HID_USAGE(HID_USAGE_DESKTOP_KEYBOARD),
     HID_COLLECTION(HID_COLLECTION_APPLICATION),
 
-        // Modificadores (8 bits)
+        // Modifier keys (8 bits)
         HID_USAGE_PAGE(HID_USAGE_PAGE_KEYBOARD),
         HID_USAGE_MIN(224),
         HID_USAGE_MAX(231),
@@ -23,12 +24,12 @@ const uint8_t HIDComposite::_descKB[] = {
         HID_REPORT_SIZE(1),
         HID_INPUT(HID_DATA | HID_VARIABLE | HID_ABSOLUTE),
 
-        // Byte reservado
+        // Reserved byte
         HID_REPORT_COUNT(1),
         HID_REPORT_SIZE(8),
         HID_INPUT(HID_CONSTANT),
 
-        // LEDs de teclado (5 bits usados + 3 padding)
+        // Keyboard LEDs (5 bits used + 3 bits padding)
         HID_USAGE_PAGE(HID_USAGE_PAGE_LED),
         HID_USAGE_MIN(1),
         HID_USAGE_MAX(5),
@@ -39,7 +40,7 @@ const uint8_t HIDComposite::_descKB[] = {
         HID_REPORT_SIZE(3),
         HID_OUTPUT(HID_CONSTANT),
 
-        // 6 keycodes (6 bytes)
+        // 6 simultaneous keycodes (6 bytes)
         HID_USAGE_PAGE(HID_USAGE_PAGE_KEYBOARD),
         HID_USAGE_MIN(0),
         HID_USAGE_MAX_N(255, 2),
@@ -53,7 +54,7 @@ const uint8_t HIDComposite::_descKB[] = {
 };
 const uint16_t HIDComposite::_descKBLen = sizeof(_descKB);
 
-// ── Descriptor HID: Mouse (3 botones, X/Y, rueda vertical y pan horizontal) ──
+// ── HID Descriptor: Mouse (3 buttons, X/Y, vertical wheel, horizontal pan) ──
 const uint8_t HIDComposite::_descMouse[] = {
     HID_USAGE_PAGE(HID_USAGE_PAGE_DESKTOP),
     HID_USAGE(HID_USAGE_DESKTOP_MOUSE),
@@ -62,7 +63,7 @@ const uint8_t HIDComposite::_descMouse[] = {
         HID_USAGE(HID_USAGE_DESKTOP_POINTER),
         HID_COLLECTION(HID_COLLECTION_PHYSICAL),
 
-            // Botones (3 bits)
+            // Buttons (3 bits)
             HID_USAGE_PAGE(HID_USAGE_PAGE_BUTTON),
             HID_USAGE_MIN(1),
             HID_USAGE_MAX(3),
@@ -72,12 +73,12 @@ const uint8_t HIDComposite::_descMouse[] = {
             HID_REPORT_SIZE(1),
             HID_INPUT(HID_DATA | HID_VARIABLE | HID_ABSOLUTE),
 
-            // Padding de 5 bits
+            // 5-bit padding
             HID_REPORT_COUNT(1),
             HID_REPORT_SIZE(5),
             HID_INPUT(HID_CONSTANT),
 
-            // Ejes X, Y y rueda vertical (relativos, -127 a 127)
+            // X, Y axes and vertical wheel (relative, -127 to 127)
             HID_USAGE_PAGE(HID_USAGE_PAGE_DESKTOP),
             HID_USAGE(HID_USAGE_DESKTOP_X),
             HID_USAGE(HID_USAGE_DESKTOP_Y),
@@ -88,7 +89,7 @@ const uint8_t HIDComposite::_descMouse[] = {
             HID_REPORT_SIZE(8),
             HID_INPUT(HID_DATA | HID_VARIABLE | HID_RELATIVE),
 
-            // Scroll horizontal AC Pan (relativo, -127 a 127)
+            // Horizontal scroll AC Pan (relative, -127 to 127)
             HID_USAGE_PAGE(HID_USAGE_PAGE_CONSUMER),
             HID_USAGE_N(HID_USAGE_CONSUMER_AC_PAN, 2),
             HID_LOGICAL_MIN(0x81),
@@ -108,33 +109,33 @@ void HIDComposite::begin() {
         TinyUSBDevice.begin(0);
     }
 
-    // Identidad del dispositivo USB (definida desde platformio.ini)
+    // USB device identity (configured in platformio.ini)
     TinyUSBDevice.setID(USB_VID, USB_PID);
     TinyUSBDevice.setManufacturerDescriptor(USB_MANUFACTURER);
     TinyUSBDevice.setProductDescriptor(USB_PRODUCT);
 
-    // Interfaz 0: teclado
+    // Interface 0: keyboard
     _hidKB.setPollInterval(2);
     _hidKB.setReportDescriptor(_descKB, _descKBLen);
     _hidKB.setStringDescriptor("PS2-USB Keyboard");
     _hidKB.setBootProtocol(HID_ITF_PROTOCOL_KEYBOARD);
     _hidKB.begin();
 
-    // Interfaz 1: mouse
+    // Interface 1: mouse
     _hidMouse.setPollInterval(2);
     _hidMouse.setReportDescriptor(_descMouse, _descMouseLen);
     _hidMouse.setStringDescriptor("PS2-USB Mouse");
     _hidMouse.setBootProtocol(HID_ITF_PROTOCOL_MOUSE);
     _hidMouse.begin();
 
-    // Forzar re-enumeración para asegurar que el host lea el nuevo VID/PID
-    // y ambas interfaces HID incluso si ya había iniciado la enumeración antes de setup().
+    // Force USB re-enumeration so the host reads the custom VID/PID and
+    // both HID interfaces even if enumeration already began before setup().
     TinyUSBDevice.detach();
     delay(20);
     TinyUSBDevice.attach();
 }
 
-// ── Envío de reportes ─────────────────────────────────────────────────────
+// ── Report transmission ──────────────────────────────────────────────────
 bool HIDComposite::isMounted() const {
     return TinyUSBDevice.mounted();
 }

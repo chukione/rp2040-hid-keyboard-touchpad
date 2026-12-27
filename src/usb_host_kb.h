@@ -1,11 +1,12 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * usb_host_kb.h – Capa de abstracción para teclado USB conectado al RP2040
+ * usb_host_kb.h – USB Host keyboard abstraction layer for RP2040
  *
- * El RP2040 actúa como USB HOST mediante PIO-USB (Core 1).
- * Los callbacks de TinyUSB Host se ejecutan en Core 1 y depositan los reportes
- * HID (boot protocol de 8 bytes) en una cola circular protegida con
- * `critical_section_t` para que Core 0 los consuma sin condiciones de carrera,
- * sin lecturas rasgadas y sin perder pulsaciones ni liberaciones.
+ * The RP2040 acts as a USB Host via PIO-USB (Core 1).
+ * TinyUSB Host callbacks run on Core 1 and push 8-byte boot-protocol HID
+ * keyboard reports into a ring buffer protected by `critical_section_t` so
+ * Core 0 can consume them without race conditions, torn reads, or dropped
+ * key press/release transitions.
  */
 
 #pragma once
@@ -14,43 +15,43 @@
 #include <pico/critical_section.h>
 #include "config.h"
 
-// ── Tamaño de un reporte HID de teclado (boot protocol) ──────────────────
+// ── Boot-protocol HID keyboard report size ───────────────────────────────
 static constexpr uint8_t KB_REPORT_SIZE = 8;
 
-// ── Estructura de reporte HID teclado (boot protocol) ────────────────────
+// ── HID keyboard report structure (boot protocol) ────────────────────────
 struct KeyboardReport {
-    uint8_t modifier;        ///< Máscara de modificadores (Ctrl, Shift, etc.)
+    uint8_t modifier;        ///< Modifier bitmask (Ctrl, Shift, Alt, GUI)
     uint8_t reserved;
-    uint8_t keycodes[6];     ///< Hasta 6 teclas simultáneas
+    uint8_t keycodes[6];     ///< Up to 6 simultaneous keycodes
 };
-static_assert(sizeof(KeyboardReport) == KB_REPORT_SIZE, "KeyboardReport debe ser de 8 bytes");
+static_assert(sizeof(KeyboardReport) == KB_REPORT_SIZE, "KeyboardReport must be 8 bytes");
 
-// ── Clase gestora del teclado USB host ───────────────────────────────────
+// ── USB Host keyboard manager ────────────────────────────────────────────
 class USBHostKeyboard {
 public:
     USBHostKeyboard() = default;
 
     /**
-     * Inicializa el spinlock/critical_section y registra la instancia singleton.
-     * Llamar desde Core 0 (setup) antes de arrancar USBHost.begin() en Core 1.
+     * Initializes the critical_section spinlock and registers the singleton instance.
+     * Call from Core 0 (setup) before starting USBHost.begin() on Core 1.
      */
     void begin();
 
-    /** true una vez que begin() completó la inicialización. */
+    /** true once begin() has completed initialization. */
     bool isInitialized() const { return _initialized; }
 
     /**
-     * Extrae de forma segura (thread/core-safe) el siguiente reporte pendiente.
-     * Llamar desde Core 0 (loop).
-     * @param out Copia del reporte extraído.
-     * @return true si había un reporte pendiente.
+     * Safely (core-safe) pops the next pending keyboard report.
+     * Call from Core 0 (loop).
+     * @param out Destination copy of the popped report.
+     * @return true if a pending report was available.
      */
     bool popReport(KeyboardReport& out);
 
-    /** true si hay un teclado HID boot conectado actualmente. */
+    /** true if a boot-protocol HID keyboard is currently connected. */
     bool isConnected() const { return _connected; }
 
-    // ── Callbacks TinyUSB Host (invocados desde Core 1) ─────────────────
+    // ── TinyUSB Host callbacks (invoked from Core 1) ────────────────────
     static void onHIDMounted(uint8_t devAddr, uint8_t instance);
     static void onHIDUnmounted(uint8_t devAddr, uint8_t instance);
     static void onHIDReport(uint8_t devAddr, uint8_t instance,

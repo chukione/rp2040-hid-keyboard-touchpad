@@ -1,37 +1,38 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * config.h – Pines y parámetros globales del proyecto
+ * config.h – Global pin definitions and tuning parameters
  *
  *  ┌──────────────────────────────────────────────────────┐
- *  │  RP2040 — PS/2 Touchpad + USB Keyboard → USB Composite│
+ *  │  RP2040 — PS/2 TouchPad + USB Keyboard → USB Composite│
  *  └──────────────────────────────────────────────────────┘
  *
- *  Esquema de pines (ajusta según tu cableado físico):
+ *  Wiring overview (adjust to match your physical build):
  *
- *    PS/2 Touchpad
- *    ─────────────
- *    CLK   → GP16  (pin 21)  (pull-up 4.7 kΩ + conversor de nivel si touchpad es 5 V)
- *    DATA  → GP17  (pin 22)  (pull-up 4.7 kΩ + conversor de nivel si touchpad es 5 V)
- *    VCC   → 5 V o 3.3 V según datasheet del touchpad
+ *    PS/2 TouchPad (5 V via BSS138 bidirectional level shifter)
+ *    ──────────────────────────────────────────────────────────
+ *    CLK   → GP16  (pin 21)  (via BSS138 LV1 ↔ HV1 with 10 kΩ pull-ups)
+ *    DATA  → GP17  (pin 22)  (via BSS138 LV2 ↔ HV2 with 10 kΩ pull-ups)
+ *    VCC   → VBUS  (5 V)
  *    GND   → GND
  *
- *    USB Host (teclado via PIO-USB)
- *    ──────────────────────────────
- *    D+    → GP14  (pin 19)  ← resistencia de 22 Ω en serie recomendada
- *    D-    → GP15  (pin 20)  ← siempre D+ + 1 (PIO_USB_PINOUT_DPDM)
- *    VBUS  → 5 V (VBUS/VSYS o hub USB alimentado)
+ *    USB Host (keyboard via PIO-USB)
+ *    ───────────────────────────────
+ *    D+    → GP14  (pin 19)  ← 22 Ω series resistor recommended
+ *    D-    → GP15  (pin 20)  ← always D+ + 1 (PIO_USB_PINOUT_DPDM)
+ *    VBUS  → 5 V (VBUS/VSYS or powered USB hub)
  *    GND   → GND
  *
- *    USB Device (hacia hub USB → Samsung DeX / Orange Pi)
- *    ────────────────────────────────────────────────────
- *    Usa el conector USB nativo del Pico (micro-USB)
+ *    USB Device (to Cyberdeck / 3D-printed Lapdock / SBC / Samsung DeX)
+ *    ──────────────────────────────────────────────────────────────────
+ *    Uses the Pico's native micro-USB port
  */
 
 #pragma once
 
-// ── Identidad USB Device ────────────────────────────────────────────────
-// Configurados desde platformio.ini (-DUSB_VID / -DUSB_PID / ...).
-// VID 0xF055 (FOSS/DIY) fuera de usb.ids para que `lsusb` muestre los
-// descriptores propios ("DIY PS2-USB Bridge") y nunca "Raspberry Pi Pico".
+// ── USB Device Identity ──────────────────────────────────────────────────
+// Configured from platformio.ini (-DUSB_VID / -DUSB_PID / ...).
+// VID 0xF055 (FOSS/DIY) is outside usb.ids so `lsusb` displays our custom
+// descriptors ("DIY PS2-USB Bridge") instead of "Raspberry Pi Pico".
 #ifndef USB_VID
   #define USB_VID          0xF055
 #endif
@@ -46,46 +47,46 @@
 #endif
 
 // ── PS/2 ────────────────────────────────────────────────────────────────
-#define PS2_CLK_PIN   16      ///< GPIO para reloj PS/2
-#define PS2_DATA_PIN  17      ///< GPIO para datos PS/2
+#define PS2_CLK_PIN   16      ///< GPIO for PS/2 clock
+#define PS2_DATA_PIN  17      ///< GPIO for PS/2 data
 
 // ── USB Host (PIO-USB) ──────────────────────────────────────────────────
-#define USB_HOST_DP_PIN 14                    ///< D+ del puerto USB Host
-#define USB_HOST_DM_PIN (USB_HOST_DP_PIN + 1) ///< D- siempre es D+ + 1 en PIO-USB
+#define USB_HOST_DP_PIN 14                    ///< USB Host D+ pin
+#define USB_HOST_DM_PIN (USB_HOST_DP_PIN + 1) ///< D- is always D+ + 1 in PIO-USB
 
-// ── Comportamiento del touchpad ──────────────────────────────────────────
-/** Factor de escala del movimiento (1 = normal, 2 = doble velocidad) */
+// ── TouchPad behavior ────────────────────────────────────────────────────
+/** Pointer speed multiplier (1 = normal, 2 = double speed) */
 #define MOUSE_SCALE     1
 
-/** Umbral mínimo de movimiento (1 = máxima precisión, sin zona muerta) */
+/** Minimum motion threshold (1 = maximum precision, no deadzone) */
 #define MOVE_THRESHOLD  1
 
-// ── Modo Synaptics Absoluto + W-mode (scroll con dos dedos) ──────────────
-/** 1 = activar modo Synaptics Absoluto + W-mode si el pad lo soporta; 0 = solo PS/2 relativo */
+// ── Synaptics Absolute + W-mode (two-finger scroll) ──────────────────────
+/** 1 = enable Synaptics Absolute + W-mode when supported; 0 = classic PS/2 Relative only */
 #define SYNAPTICS_ABSOLUTE_MODE 1
 
-/** Divisor de coordenadas absolutas a cuentas HID de cursor (menor = cursor más rápido) */
+/** Raw absolute units per HID cursor count (lower = faster cursor) */
 #define ABS_CURSOR_DIV          10
 
-/** Divisor de coordenadas absolutas a pasos de rueda vertical (menor = scroll más rápido) */
+/** Raw absolute units per vertical wheel detent (lower = faster scroll) */
 #define ABS_SCROLL_DIV          180
 
-/** Divisor de coordenadas absolutas a pasos de scroll horizontal AC Pan */
+/** Raw absolute units per horizontal AC Pan detent */
 #define ABS_PAN_DIV             220
 
-/** 1 = scroll natural (subir dedos desplaza contenido hacia arriba); 0 = scroll clásico */
+/** 1 = natural scrolling (swipe up pushes content up); 0 = classic wheel direction */
 #define SCROLL_NATURAL          1
 
-/** 1 = habilitar scroll horizontal con 2 dedos (AC Pan); 0 = solo vertical */
+/** 1 = enable two-finger horizontal scroll (AC Pan); 0 = vertical only */
 #define SCROLL_HORIZONTAL       1
 
-/** 1 = tap 1 dedo (clic izq) y tap 2 dedos (clic der) en modo absoluto; 0 = solo botones físicos */
+/** 1 = 1-finger tap (left click) and 2-finger tap (right click) in Absolute mode; 0 = physical buttons only */
 #define ENABLE_TAP_CLICK        1
 
-/** Umbral de ancho W usado solo como respaldo si el pad no tiene capMultiFinger */
+/** Minimum W width threshold used only as fallback if the pad lacks capMultiFinger */
 #define SYN_WIDE_W_SCROLL_MIN   9
 
-// ── Depuración (usar SOLO desde Core 0) ─────────────────────────────────
+// ── Serial debug macros (use ONLY from Core 0) ──────────────────────────
 #ifdef DEBUG_SERIAL
   #define DBG_PRINT(...)   Serial.print(__VA_ARGS__)
   #define DBG_PRINTLN(...) Serial.println(__VA_ARGS__)

@@ -1,209 +1,211 @@
 # PS2-USB HID Bridge — RP2040
 
-Firmware para el **Raspberry Pi Pico (RP2040)** que actúa como puente entre
-un touchpad PS/2 reciclado y un teclado USB, presentando ambos dispositivos
-como un único **USB Composite HID** (teclado + mouse) hacia una SBC o PC host.
+Firmware and hardware design for the **Raspberry Pi Pico (RP2040)** that multiplexes a **salvaged laptop keyboard (USB)** and a **salvaged Synaptics PS/2 laptop touchpad** into a single **USB Composite HID** device (keyboard + mouse with two-finger scrolling).
+
+**Project purpose:** designed to recycle laptop keyboards and touchpads into a compact, plug-and-play input module for a **DIY cyberdeck** and a **3D-printed lapdock** (compatible with Raspberry Pi / Orange Pi SBCs, Samsung DeX, Android, Linux, and PCs over a single USB cable).
 
 ---
 
-## Arquitectura
+## Features
+
+- **Single-cable USB Composite HID:** exposes a standard USB HID Keyboard (boot protocol) and a 3-button Mouse with vertical wheel and horizontal pan (`AC Pan`).
+- **Synaptics Absolute + W-mode (80 pps):** automatically detects Synaptics PS/2 touchpads and enables 6-byte Absolute W-mode packets for:
+  - Smooth single-finger cursor movement
+  - **Two-finger vertical & horizontal scrolling**
+  - Optional tap-to-click (1-finger = left click, 2-finger = right click)
+  - Automatic fallback to standard 3-byte PS/2 Relative mode for generic touchpads
+- **Dual-core RP2040 architecture:** Core 1 runs `PIO-USB` Host polling for the keyboard so it never interferes with microsecond-sensitive PS/2 bit-bang timing on Core 0.
+- **Standalone PS/2 diagnostic firmware (`ps2diag`):** isolated test build for verifying pull-ups, RTS clock generation, Synaptics capabilities, and live `X/Y/Z/W` sensor readings.
+
+---
+
+## Architecture
 
 ```
 ┌──────────────────────────────────────────────────────────────────┐
 │                         RP2040 (Pico)                            │
 │                                                                  │
-│  [Touchpad PS/2]─(GP16/GP17)──► ps2_touchpad  ─┐                 │
-│                                                  ├─► Composite   │
-│  [Teclado USB]──(GP14/GP15)──► usb_host_kb  ───┘    HID Device   │
-│                   PIO-USB                         (micro-USB)    │
-│                                                       │          │
-│                              Core 0: PS/2 + Device    │          │
-│                              Core 1: USB Host task    │          │
-└───────────────────────────────────────────────────────┼──────────┘
-                                                        │
-                                                   [SBC / PC]
-                                          (ve: Teclado + Mouse HID)
+│  [PS/2 TouchPad]─(GP16/GP17)──► ps2_touchpad  ─┐                 │
+│                                                 ├─► Composite    │
+│  [USB Keyboard]──(GP14/GP15)──► usb_host_kb  ──┘    HID Device   │
+│                    PIO-USB                         (micro-USB)   │
+│                                                        │         │
+│                               Core 0: PS/2 + Device    │         │
+│                               Core 1: USB Host task    │         │
+└────────────────────────────────────────────────────────┼─────────┘
+                                                         │
+                                              [Cyberdeck / Lapdock]
+                                            (SBC / DeX / Linux / PC)
 ```
 
 ---
 
-## Prototipo y esquemático
+## Prototype & Schematic
 
-### Montaje en protoboard
+### Breadboard Prototype
 
-![Prototipo en protoboard](docs/IMG_20261227_024536.jpg)
+![Breadboard prototype](docs/IMG_20261227_024536.jpg)
 
-### Esquemático eléctrico
+### Electrical Schematic
 
-![Esquemático PS2-USB HID Bridge](docs/img/schematic.png)
+![PS2-USB HID Bridge schematic](docs/img/schematic.png)
 
-- **Archivo EAGLE (`.sch`):** [`docs/hardware/ps2-usb-bridge.sch`](docs/hardware/ps2-usb-bridge.sch) *(compatible con Autodesk EAGLE, Fusion Electronics y KiCad)*
-- **Esquemático vectorial (`.svg`):** [`docs/img/schematic.svg`](docs/img/schematic.svg)
-- **Pinout detallado del touchpad Synaptics:** [`docs/synaptics-000743-pinout.md`](docs/synaptics-000743-pinout.md)
-- **Notas para paso a producción (RP2040-Zero sin puerto serie):** [`docs/rp2040-zero-production.md`](docs/rp2040-zero-production.md)
+- **Autodesk EAGLE schematic (`.sch`):** [`docs/hardware/ps2-usb-bridge.sch`](docs/hardware/ps2-usb-bridge.sch) *(opens in Autodesk EAGLE, Fusion Electronics, and imports cleanly into KiCad)*
+- **Vector schematic (`.svg`):** [`docs/img/schematic.svg`](docs/img/schematic.svg)
+- **Synaptics TouchPad pinout & technical reference:** [`docs/synaptics-000743-pinout.md`](docs/synaptics-000743-pinout.md)
+- **Production migration notes (Waveshare RP2040-Zero & removing CDC Serial):** [`docs/rp2040-zero-production.md`](docs/rp2040-zero-production.md)
 
 ---
 
-## Diagrama de conexión
+## Wiring Diagram
 
-### Touchpad PS/2 (Synaptics `000743-02RevA` / `TM-00501-002`, 5 V)
+### PS/2 TouchPad (Synaptics `000743-02RevA` / `TM-00501-002`, 5 V)
 
-Las líneas `CLK` y `DATA` son bidireccionales *open-collector* a 5 V, por lo que se conectan a través de un **conversor de nivel bidireccional BSS138** (con pull-ups integrados de 10 kΩ en ambos lados).
+`CLK` and `DATA` are 5 V bidirectional open-collector lines, so they connect to the 3.3 V RP2040 through a **BSS138 4-channel bidirectional logic level shifter** (which includes onboard 10 kΩ pull-ups on both sides).
 
-| Pin Touchpad (FFC / TP) | BSS138 Shifter | Pico (RP2040) | Notas |
+| TouchPad Pin (FFC / TP) | BSS138 Shifter | Pico (RP2040) | Notes |
 |-------------------------|----------------|---------------|-------|
-| Pin 6 — `VCC` (`TP22`)  | `HV`           | `VBUS` (pin 40) | Alimentación +5 V |
-| —                       | `LV`           | `3V3(OUT)` (pin 36) | Referencia lógica 3.3 V |
-| Pin 2 — `CLK` (`TP10`)  | `HV1` ↔ `LV1`  | `GP16` (pin 21) | Reloj PS/2 |
-| Pin 4 — `DATA` (`TP11`) | `HV2` ↔ `LV2`  | `GP17` (pin 22) | Datos PS/2 |
-| Pin 1 — `GND`           | `GND` (LV/HV)  | `GND`           | Tierra común |
+| Pin 6 — `VCC` (`TP22`)  | `HV`           | `VBUS` (pin 40) | +5 V power supply |
+| —                       | `LV`           | `3V3(OUT)` (pin 36) | 3.3 V logic reference |
+| Pin 2 — `CLK` (`TP10`)  | `HV1` ↔ `LV1`  | `GP16` (pin 21) | PS/2 clock |
+| Pin 4 — `DATA` (`TP11`) | `HV2` ↔ `LV2`  | `GP17` (pin 22) | PS/2 data |
+| Pin 1 — `GND`           | `GND` (LV/HV)  | `GND`           | Common ground |
 
-### Teclado USB (PIO-USB Host)
+### USB Keyboard (PIO-USB Host)
 
-| Señal | Pico (RP2040) | Notas |
-|-------|---------------|-------|
-| `D+`  | `GP14` (pin 19) | Resistencia de **22 Ω** en serie (`R1`) |
-| `D-`  | `GP15` (pin 20) | Resistencia de **22 Ω** en serie (`R2`, siempre `D+ + 1`) |
-| `VBUS`| `VBUS` (pin 40) | +5 V para el teclado |
-| `GND` | `GND`           | Tierra común |
+| Signal | Pico (RP2040) | Notes |
+|--------|---------------|-------|
+| `D+`   | `GP14` (pin 19) | **22 Ω** series resistor (`R1`) |
+| `D-`   | `GP15` (pin 20) | **22 Ω** series resistor (`R2`, always `D+ + 1`) |
+| `VBUS` | `VBUS` (pin 40) | +5 V keyboard power |
+| `GND`  | `GND`           | Common ground |
 
-### USB Device (hacia SBC / PC)
+### USB Device (to Cyberdeck / Lapdock Host)
 
-Usar el conector **micro-USB nativo** del Pico. El host lo enumerará como
-un dispositivo HID compuesto con teclado y mouse (con scroll vertical y horizontal).
-
----
-
-## Requisitos
-
-- **Hardware**: Raspberry Pi Pico (RP2040) o cualquier placa con el mismo SoC
-- **IDE**: [PlatformIO](https://platformio.org/) con VS Code
-- **Framework**: [arduino-pico](https://github.com/earlephilhower/arduino-pico) ≥ 4.x
-
-### Librerías (instaladas automáticamente por PlatformIO)
-
-| Librería               | Propósito                          |
-|------------------------|------------------------------------|
-| Adafruit TinyUSB       | Stack USB Device + Host (HID)      |
-| ps2dev                 | Protocolo PS/2 bit-bang (referencia)|
+Use the Pico's native **micro-USB** port. The host enumerates a single composite USB HID device containing both Keyboard and Mouse (with vertical & horizontal scroll) interfaces.
 
 ---
 
-## Compilar y flashear
+## Requirements
+
+- **Hardware:** Raspberry Pi Pico (RP2040) or compatible RP2040 board
+- **Toolchain:** [PlatformIO](https://platformio.org/) (CLI or VS Code extension)
+- **Core:** [arduino-pico](https://github.com/earlephilhower/arduino-pico) ≥ 4.x
+
+### Libraries (installed automatically by PlatformIO)
+
+| Library | Purpose |
+|---------|---------|
+| Adafruit TinyUSB | USB Device + Host HID stack |
+| Pico-PIO-USB | Software USB Host controller on RP2040 PIO |
+
+---
+
+## Building & Flashing
 
 ```bash
-# Instalar dependencias y compilar
-pio run
+# Build main firmware
+pio run -e pico
 
-# Flashear (Pico en modo BOOTSEL o con picotool)
-pio run --target upload
+# Flash (Pico in BOOTSEL mode or via picotool)
+pio run -e pico -t upload
 
-# Monitor serial (debug)
-pio device monitor
+# Open serial debug monitor (when -DDEBUG_SERIAL is enabled)
+pio device monitor -b 115200
+
+# Optional: flash isolated PS/2 diagnostic firmware
+pio run -e ps2diag -t upload && pio device monitor -b 115200
 ```
 
-> Para activar el modo BOOTSEL sin desconectar USB, mantén presionado
-> el botón BOOTSEL mientras conectas el cable, o usa `rp2040.enableDoubleResetBootloader()`.
+> To enter BOOTSEL mode without unplugging, hold the **BOOTSEL** button while pulsing `RUN` to ground (or while plugging in the USB cable).
 
 ---
 
-## Estructura del proyecto
+## Project Structure
 
 ```
 usb-hid-device/
-├── platformio.ini                   # Entornos `pico` (principal) y `ps2diag` (diagnóstico)
+├── LICENSE                          # GNU GPLv3 (firmware & source code)
+├── platformio.ini                   # `pico` (main) and `ps2diag` (diagnostic) environments
 ├── docs/
-│   ├── IMG_20261227_024536.jpg      # Foto del prototipo en protoboard
-│   ├── synaptics-000743-pinout.md   # Pinout y referencia del touchpad Synaptics
-│   ├── rp2040-zero-production.md    # Notas para migración a RP2040-Zero (pines + quitar CDC)
+│   ├── LICENSE.md                   # CC BY-SA 4.0 (hardware, schematics & docs)
+│   ├── IMG_20261227_024536.jpg      # Breadboard prototype photo
+│   ├── synaptics-000743-pinout.md   # Synaptics touchpad pinout & protocol notes
+│   ├── rp2040-zero-production.md    # Migration notes for Waveshare RP2040-Zero
 │   ├── hardware/
-│   │   └── ps2-usb-bridge.sch       # Esquemático Autodesk EAGLE
+│   │   └── ps2-usb-bridge.sch       # Autodesk EAGLE schematic
 │   └── img/
-│       ├── schematic.png            # Esquemático renderizado (PNG)
-│       └── schematic.svg            # Esquemático vectorial (SVG)
+│       ├── schematic.png            # Rendered schematic (PNG)
+│       └── schematic.svg            # Vector schematic (SVG)
 └── src/
-    ├── config.h                     # Pines, escalado y parámetros de scroll/gestos
-    ├── ps2_touchpad.h/.cpp          # Driver PS/2 (Relativo + Synaptics Absoluto/W-mode)
-    ├── usb_host_kb.h/.cpp           # Capa USB Host para teclado (PIO-USB)
-    ├── hid_composite.h/.cpp         # Descriptor y envío USB Composite HID (teclado + mouse/scroll)
-    ├── main.cpp                     # Orquestador dual-core
+    ├── config.h                     # Pinout, scaling & gesture/scroll tuning
+    ├── ps2_touchpad.h/.cpp          # PS/2 bit-bang driver (Relative + Synaptics Absolute/W-mode)
+    ├── usb_host_kb.h/.cpp           # PIO-USB Host keyboard handler (Core 1 → Core 0)
+    ├── hid_composite.h/.cpp         # USB Composite HID descriptors & report sender
+    ├── main.cpp                     # Dual-core main loop
     └── diag/
-        └── ps2_diag.cpp             # Firmware aislado de diagnóstico PS/2
+        └── ps2_diag.cpp             # Isolated PS/2 bus & Synaptics diagnostic firmware
 ```
 
 ---
 
-## Personalización
+## Configuration (`src/config.h`)
 
-### Cambiar pines PS/2
+All pin assignments and touchpad tuning parameters live in [`src/config.h`](src/config.h):
 
-Editar `src/config.h`:
 ```cpp
+// PS/2 TouchPad pins
 #define PS2_CLK_PIN   16
 #define PS2_DATA_PIN  17
-```
 
-### Cambiar pines USB Host
+// PIO-USB Host pins (D- is always D+ + 1)
+#define USB_HOST_DP_PIN 14
 
-```cpp
-#define USB_HOST_DP_PIN 14   // D+ (D- = D+ + 1)
-```
-
-### Activar debug serial
-
-En `platformio.ini`, añadir a `build_flags`:
-```ini
--DDEBUG_SERIAL
-```
-
-### Velocidad del cursor
-
-```cpp
-#define MOUSE_SCALE     2   // 1 = normal, 2 = doble, etc.
-#define MOVE_THRESHOLD  1   // umbral mínimo de movimiento
+// Synaptics Absolute + W-mode & two-finger scroll tuning
+#define SYNAPTICS_ABSOLUTE_MODE 1    // 1 = Absolute + W-mode, 0 = classic Relative mode
+#define ABS_CURSOR_DIV          10   // Lower = faster cursor
+#define ABS_SCROLL_DIV          180  // Lower = faster vertical scroll
+#define ABS_PAN_DIV             220  // Lower = faster horizontal scroll
+#define SCROLL_NATURAL          1    // 1 = natural scrolling, 0 = classic wheel direction
+#define SCROLL_HORIZONTAL       1    // 1 = enable two-finger horizontal pan (AC Pan)
+#define ENABLE_TAP_CLICK        1    // 1 = 1-finger left click, 2-finger right click
 ```
 
 ---
 
-## Notas de implementación
+## Implementation Notes
 
-### Doble núcleo
+### Dual-Core Split
 
-| Core   | Tarea                                         |
-|--------|-----------------------------------------------|
-| Core 0 | PS/2 (ISR + parsing), envío HID Device        |
-| Core 1 | `tuh_task()` — polling USB Host continuo      |
+| Core   | Responsibility |
+|--------|----------------|
+| Core 0 | PS/2 ISR + Synaptics gesture engine + USB Device HID reports |
+| Core 1 | `USBHost.task()` — continuous PIO-USB Host polling |
 
-Separar el USB Host en Core 1 es **crítico** para no interferir con los
-tiempos del protocolo PS/2, que requiere respuesta en microsegundos.
+Isolating PIO-USB Host on Core 1 prevents USB polling from disturbing microsecond-level PS/2 clock timing on Core 0. Keyboard reports cross from Core 1 to Core 0 through a `critical_section_t`-protected ring buffer.
 
-### PS/2 ISR
+### PS/2 & Synaptics Protocol
 
-La recepción PS/2 se hace mediante interrupción en el flanco de bajada del
-reloj.  El byte recibido se deposita en un buffer circular de 32 bytes que
-el `loop()` drena en cada iteración.
-
-### Protocolo PS/2 y Synaptics
-
-Al iniciar, el firmware consulta la identidad y capacidades Synaptics del touchpad.
-Si el dispositivo soporta modo extendido (*W-mode*), activa el **modo Synaptics Absoluto + W-mode**
-(paquetes de 6 bytes a 80 pps) para habilitar **scroll vertical/horizontal con dos dedos** y
-*tap-to-click* (configurable desde `src/config.h`). Para touchpads PS/2 genéricos cae
-automáticamente al modo relativo estándar de 3 bytes.
+On boot, the driver performs a PS/2 reset (`0xFF`), queries Synaptics identification (`$00`), capabilities (`$02`), and model ID (`$03`), and enables **Absolute + W-mode at 80 pps** (`0xC1`). Two-finger gestures are decoded from `W == 0` when `capMultiFinger` is set (with a wide-contact `W` fallback if `capPalmDetect` is set without `capMultiFinger`), and non-Synaptics touchpads automatically fall back to standard 3-byte PS/2 Relative mode.
 
 ---
 
-## Limitaciones conocidas
+## Known Limitations
 
-- PIO-USB soporta dispositivos **Full Speed y Low Speed** (teclados y mice
-  estándar). No soporta hubs USB (un solo teclado a la vez).
-- El touchpad debe soportar el protocolo PS/2 estándar de 3 bytes.
-  Algunos touchpads modernos solo exponen I²C/SPI internamente.
-- El composite HID expone dos interfaces separadas; la SBC puede renombrarlas
-  en `/dev/input/`.
+- PIO-USB supports **Full Speed and Low Speed** HID devices (one keyboard at a time; USB hubs are not supported on the host port).
+- Requires a PS/2-compatible laptop touchpad (modern I²C/SPI-only touchpads are not supported).
+- While `-DDEBUG_SERIAL` is enabled in `platformio.ini`, the Pico also exposes a USB CDC serial interface (`/dev/ttyACM0`). See [`docs/rp2040-zero-production.md`](docs/rp2040-zero-production.md) for instructions on stripping CDC in production builds.
 
 ---
 
-## Licencia
+## License
 
-MIT — Libre para uso personal y comercial.
+This project uses a dual-license scheme depending on content type:
+
+- **Firmware & source code (`src/`, `platformio.ini`):** [**GNU General Public License v3.0 (GPLv3)**](LICENSE) (`GPL-3.0-or-later`).
+- **Hardware, schematics, photos & documentation (`docs/`, `README.md`):** [**Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)**](docs/LICENSE.md).
+
+### Third-Party Material & Dependencies
+
+- External libraries (`Adafruit TinyUSB`, `Pico-PIO-USB`, `arduino-pico`) retain their own licenses (MIT / LGPL-2.1).
+- Third-party reference documentation (e.g., `docs/FYM6QKBIB8QCVZX.pdf`, © Synaptics, Inc.) retains all rights of its original copyright holder and is excluded from the licenses above.

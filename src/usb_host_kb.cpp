@@ -1,20 +1,19 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * usb_host_kb.cpp – Implementación USB Host para teclado HID (Core 1 → Core 0)
+ * usb_host_kb.cpp – USB Host HID keyboard implementation (Core 1 → Core 0)
  *
- * - Filtra estrictamente por HID_ITF_PROTOCOL_KEYBOARD para ignorar interfaces
- *   auxiliares (multimedia/consumer/vendor/mouse) presentes en teclados
- *   compuestos o detrás de hubs USB.
- * - No llama a Serial desde Core 1 para evitar condiciones de carrera con
- *   TinyUSB Device CDC en Core 0.
- * - Al desconectar el teclado, encola un reporte vacío para evitar teclas pegadas.
+ * - Strictly filters by HID_ITF_PROTOCOL_KEYBOARD to ignore auxiliary
+ *   interfaces (multimedia/consumer/vendor/mouse) on composite keyboards.
+ * - Never calls Serial from Core 1 to avoid races with TinyUSB CDC on Core 0.
+ * - Enqueues an empty report on disconnect to prevent stuck keys.
  */
 
 #include "usb_host_kb.h"
 
-// ── Instancia estática ────────────────────────────────────────────────────
+// ── Static singleton instance ────────────────────────────────────────────
 USBHostKeyboard* USBHostKeyboard::_instance = nullptr;
 
-// ── Callbacks TinyUSB Host (declarados extern "C" en hid_host.h) ─────────
+// ── TinyUSB Host callbacks (declared extern "C" in hid_host.h) ───────────
 extern "C" {
 
 void tuh_hid_mount_cb(uint8_t dev_addr, uint8_t instance,
@@ -22,7 +21,7 @@ void tuh_hid_mount_cb(uint8_t dev_addr, uint8_t instance,
     (void)desc_report;
     (void)desc_len;
 
-    // Aceptar únicamente interfaces de teclado boot protocol
+    // Accept only boot-protocol keyboard interfaces
     uint8_t const itf_protocol = tuh_hid_interface_protocol(dev_addr, instance);
     if (itf_protocol != HID_ITF_PROTOCOL_KEYBOARD) {
         return;
@@ -32,8 +31,8 @@ void tuh_hid_mount_cb(uint8_t dev_addr, uint8_t instance,
         USBHostKeyboard::onHIDMounted(dev_addr, instance);
     }
 
-    // TinyUSB ya enumera interfaces boot en HID_PROTOCOL_BOOT por defecto;
-    // iniciamos directamente la recepción por endpoint de interrupción.
+    // TinyUSB enumerates boot interfaces in HID_PROTOCOL_BOOT by default;
+    // start receiving interrupt-endpoint reports immediately.
     tuh_hid_receive_report(dev_addr, instance);
 }
 
@@ -53,12 +52,12 @@ void tuh_hid_report_received_cb(uint8_t dev_addr, uint8_t instance,
 
 } // extern "C"
 
-// ── Helpers internos (Core 1) ─────────────────────────────────────────────
+// ── Internal helpers (Core 1) ────────────────────────────────────────────
 void USBHostKeyboard::_enqueueReport(const KeyboardReport& rep) {
     critical_section_enter_blocking(&_cs);
     uint8_t next = (_qHead + 1) & QUEUE_MASK;
     if (next == _qTail) {
-        // Cola llena: descartar el reporte más antiguo para no perder el estado actual
+        // Queue full: drop oldest report so the latest key state is never lost
         _qTail = (_qTail + 1) & QUEUE_MASK;
     }
     _queue[_qHead] = rep;
@@ -93,7 +92,7 @@ void USBHostKeyboard::onHIDUnmounted(uint8_t devAddr, uint8_t instance) {
     }
     critical_section_exit(&_instance->_cs);
 
-    // Enviar reporte vacío al desmontar para liberar cualquier tecla pulsada
+    // Push an empty report on unmount to release any held keys
     if (wasTrackedKb) {
         KeyboardReport empty = {};
         _instance->_enqueueReport(empty);
@@ -104,14 +103,14 @@ void USBHostKeyboard::onHIDReport(uint8_t devAddr, uint8_t instance,
                                   uint8_t const* report, uint16_t len) {
     if (!_instance || !report) return;
 
-    // Verificar que el reporte proviene de la interfaz de teclado activa
+    // Ensure the report comes from the tracked keyboard interface
     if (!_instance->_connected ||
         _instance->_kbDevAddr != devAddr ||
         _instance->_kbInstance != instance) {
         return;
     }
 
-    // Boot protocol → exactamente 8 bytes
+    // Boot protocol → strictly 8 bytes
     if (len == KB_REPORT_SIZE) {
         KeyboardReport rep;
         memcpy(&rep, report, KB_REPORT_SIZE);
@@ -119,7 +118,7 @@ void USBHostKeyboard::onHIDReport(uint8_t devAddr, uint8_t instance,
     }
 }
 
-// ── API pública (Core 0) ──────────────────────────────────────────────────
+// ── Public API (Core 0) ──────────────────────────────────────────────────
 void USBHostKeyboard::begin() {
     critical_section_init(&_cs);
     _qHead      = 0;

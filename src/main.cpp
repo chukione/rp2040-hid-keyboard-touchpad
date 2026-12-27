@@ -1,25 +1,26 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * main.cpp – Punto de entrada del firmware PS2-USB Bridge
+ * main.cpp – Entry point for the PS2-USB HID Bridge firmware
  *
  * ┌──────────────────────────────────────────────────────────────┐
  * │               RP2040 — PS2-USB HID Bridge                    │
  * │                                                              │
- * │   [Touchpad PS/2]─GP16/GP17──▶ ps2_touchpad.cpp             │
+ * │   [PS/2 TouchPad]─GP16/GP17──▶ ps2_touchpad.cpp             │
  * │                                          │                   │
- * │   [Teclado USB]──GP14/GP15──▶ usb_host_kb.cpp               │
- * │   (USB Host PIO)                         │                   │
+ * │   [USB Keyboard]──GP14/GP15──▶ usb_host_kb.cpp              │
+ * │   (PIO-USB Host)                         │                   │
  * │                                          ▼                   │
  * │                              hid_composite.cpp               │
  * │                                          │                   │
- * │             [micro-USB]──▶ Hub USB ──▶ DeX / Orange Pi      │
+ * │           [micro-USB]──▶ Cyberdeck / 3D-Printed Lapdock     │
  * └──────────────────────────────────────────────────────────────┘
  *
- * Arquitectura dual-core:
- * • Core 0: Touchpad PS/2 (ISR + parsing) y envío USB Device HID
- * • Core 1: USBHost.task() (PIO-USB para teclado externo)
+ * Dual-core architecture:
+ * • Core 0: PS/2 TouchPad (ISR + Synaptics parsing) and USB Device HID output
+ * • Core 1: USBHost.task() (PIO-USB polling for external keyboard)
  *
- * Requisitos:
- * • F_CPU múltiplo de 12 MHz (120 MHz en platformio.ini) para Pico-PIO-USB.
+ * Requirements:
+ * • F_CPU must be an exact multiple of 12 MHz (120 MHz in platformio.ini) for Pico-PIO-USB.
  */
 
 #include <Arduino.h>
@@ -32,13 +33,13 @@
 #include "usb_host_kb.h"
 #include "hid_composite.h"
 
-// ── Instancias globales ───────────────────────────────────────────────────
-PS2Touchpad       touchpad;
-USBHostKeyboard   usbKb;
-HIDComposite      composite;
+// ── Global instances ─────────────────────────────────────────────────────
+PS2Touchpad        touchpad;
+USBHostKeyboard    usbKb;
+HIDComposite       composite;
 Adafruit_USBH_Host USBHost;
 
-// ── Estado de envío HID (solo Core 0) ────────────────────────────────────
+// ── HID transmission state (Core 0 only) ─────────────────────────────────
 static KeyboardReport lastSentKbReport = {};
 static KeyboardReport pendingKbReport  = {};
 static bool           kbNeedsFlush     = false;
@@ -56,15 +57,15 @@ static bool           hasPendingBtnEvt = false;
 //  CORE 1 – USB Host task (PIO-USB)
 // ──────────────────────────────────────────────────────────────────────────
 void setup1() {
-    // Esperar a que Core 0 inicialice el spinlock y la instancia de usbKb
+    // Wait until Core 0 initializes the spinlock and usbKb singleton
     while (!usbKb.isInitialized()) {
         delay(1);
     }
 
-    // Verificar requisito de reloj de Pico-PIO-USB (múltiplo exacto de 12 MHz)
+    // Verify Pico-PIO-USB clock requirement (exact multiple of 12 MHz)
     uint32_t cpuHz = clock_get_hz(clk_sys);
     if ((cpuHz % 12000000UL) != 0) {
-        // Sin reloj válido no arrancamos PIO-USB para evitar colgar el bus
+        // Do not start PIO-USB with an invalid system clock
         while (true) {
             delay(100);
         }
@@ -85,45 +86,45 @@ void loop1() {
 //  CORE 0 – Setup
 // ──────────────────────────────────────────────────────────────────────────
 void setup() {
-    // 1. Inicializar cola sincronizada para Core 1 antes de arrancar USB Host
+    // 1. Initialize synchronized queue for Core 1 before USB Host starts
     usbKb.begin();
 
-    // 2. Registrar interfaces HID ANTES de cualquier retardo/Serial y
-    //    re-enumerar si el host ya había enumerado el dispositivo.
+    // 2. Register HID interfaces BEFORE any delay/Serial wait and
+    //    re-enumerate if the host already began enumeration.
     composite.begin();
 
 #ifdef DEBUG_SERIAL
     Serial.begin(115200);
-    // Esperar hasta 4 s a que el Monitor Serial se conecte para no perder el log inicial
+    // Wait up to 4 s for the Serial Monitor to connect so startup logs aren't missed
     uint32_t serialWaitStart = millis();
     while (!Serial && (millis() - serialWaitStart) < 4000) {
         delay(10);
     }
     delay(100);
-    DBG_PRINTLN("=== PS2-USB Bridge iniciado ===");
+    DBG_PRINTLN("=== PS2-USB Bridge started ===");
 #endif
 
-    // 3. Inicializar touchpad PS/2
+    // 3. Initialize PS/2 touchpad
     if (!touchpad.begin()) {
-        DBG_PRINTLN("WARN: Touchpad PS/2 no detectado. Solo se retransmitirá teclado.");
+        DBG_PRINTLN("WARN: PS/2 touchpad not detected. Forwarding keyboard only.");
     }
 
-    DBG_PRINTLN("Setup completo.");
+    DBG_PRINTLN("Setup complete.");
 }
 
 // ──────────────────────────────────────────────────────────────────────────
-//  CORE 0 – Loop principal
+//  CORE 0 – Main loop
 // ──────────────────────────────────────────────────────────────────────────
 void loop() {
-    // ── 1. Procesar teclado USB Host ─────────────────────────────────────
+    // ── 1. Process USB Host keyboard ─────────────────────────────────────
     bool kbConnected = usbKb.isConnected();
     if (kbConnected != lastKbConnected) {
         lastKbConnected = kbConnected;
-        DBG_PRINTLN(kbConnected ? "USB Host: Teclado conectado"
-                                : "USB Host: Teclado desconectado");
+        DBG_PRINTLN(kbConnected ? "USB Host: Keyboard connected"
+                                : "USB Host: Keyboard disconnected");
     }
 
-    // Solo extraer el siguiente reporte de la cola cuando el anterior ya se envió
+    // Pop the next queued report only once the previous one has been sent
     if (!kbNeedsFlush) {
         KeyboardReport rep;
         if (usbKb.popReport(rep)) {
@@ -141,10 +142,10 @@ void loop() {
         }
     }
 
-    // ── 2. Procesar touchpad PS/2 ────────────────────────────────────────
+    // ── 2. Process PS/2 touchpad ─────────────────────────────────────────
     if (!composite.isMounted()) {
-        // Drenar paquetes mientras no estemos enumerados para mantener el
-        // protocolo PS/2 sincronizado sin acumular saltos de cursor.
+        // Drain packets while unmounted to keep the PS/2 stream synchronized
+        // without accumulating stale cursor jumps.
         PS2Packet ps2pkt;
         while (touchpad.update(ps2pkt)) {
             uint8_t buttons = 0;
@@ -162,8 +163,8 @@ void loop() {
         return;
     }
 
-    // Si no hay un cambio de botón esperando a enviarse, leer paquetes PS/2
-    // acumulando desplazamientos y scroll hasta que cambie el estado de botones.
+    // If no button edge is waiting to be sent, drain PS/2 packets while
+    // accumulating motion and scroll deltas until button state changes.
     if (!hasPendingBtnEvt) {
         PS2Packet ps2pkt;
         while (touchpad.update(ps2pkt)) {
@@ -180,13 +181,13 @@ void loop() {
             if (buttons != pendingButtons) {
                 pendingButtons   = buttons;
                 hasPendingBtnEvt = true;
-                // Detener lectura para no fusionar un clic rápido con su liberación
+                // Stop draining so a fast click isn't merged with its release
                 break;
             }
         }
     }
 
-    // Enviar reporte de mouse si hay movimiento, scroll o cambio de botones
+    // Send HID mouse report whenever there is motion, scroll, or a button change
     bool btnChanged = (pendingButtons != lastSentButtons);
     bool hasMove    = (abs(accumDx) >= MOVE_THRESHOLD) || (abs(accumDy) >= MOVE_THRESHOLD);
     bool hasScroll  = (accumWheel != 0) || (accumPan != 0);
