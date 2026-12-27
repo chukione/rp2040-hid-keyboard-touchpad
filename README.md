@@ -12,14 +12,14 @@ como un único **USB Composite HID** (teclado + mouse) hacia una SBC o PC host.
 ┌──────────────────────────────────────────────────────────────────┐
 │                         RP2040 (Pico)                            │
 │                                                                  │
-│  [Touchpad PS/2]─(GP16/GP17)──► ps2_touchpad  ─┐               │
-│                                                  ├─► Composite  │
-│  [Teclado USB]──(GP14/GP15)──► usb_host_kb  ───┘    HID Device  │
+│  [Touchpad PS/2]─(GP16/GP17)──► ps2_touchpad  ─┐                 │
+│                                                  ├─► Composite   │
+│  [Teclado USB]──(GP14/GP15)──► usb_host_kb  ───┘    HID Device   │
 │                   PIO-USB                         (micro-USB)    │
 │                                                       │          │
-│                              Core 0: PS/2 + Device   │          │
+│                              Core 0: PS/2 + Device    │          │
 │                              Core 1: USB Host task    │          │
-└──────────────────────────────────────────────────────┼──────────┘
+└───────────────────────────────────────────────────────┼──────────┘
                                                         │
                                                    [SBC / PC]
                                           (ve: Teclado + Mouse HID)
